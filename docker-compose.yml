@@ -1,0 +1,116 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lastbite
+      POSTGRES_USER: lastbite
+      POSTGRES_PASSWORD: local-dev-only
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lastbite -d lastbite"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: lastbite-local
+      MINIO_ROOT_PASSWORD: local-dev-only-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9000/minio/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-08-13T08-35-41Z
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - mc alias set local http://minio:9000 lastbite-local local-dev-only-minio && mc mb --ignore-existing local/lastbite-media && mc anonymous set download local/lastbite-media && mc cors set local/lastbite-media /config/cors.xml
+    volumes:
+      - ./backend/config/minio-cors.xml:/config/cors.xml:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ./backend
+      target: dependencies
+    working_dir: /app
+    command: sh -c "npx prisma generate && npx prisma migrate deploy && npm run prisma:seed && npm run start:dev"
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgresql://lastbite:local-dev-only@postgres:5432/lastbite?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: local-compose-access-secret-change-before-deploy
+      JWT_REFRESH_SECRET: local-compose-refresh-secret-change-before-deploy
+      COLLECTION_CODE_KEY: local-compose-code-encryption-secret-change-before-deploy
+      CORS_ORIGIN: http://localhost:5173,http://127.0.0.1:5173
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_UPLOAD_ENDPOINT: http://127.0.0.1:9000
+      STORAGE_PUBLIC_ENDPOINT: http://127.0.0.1:9000
+      STORAGE_PUBLIC_PATH_STYLE: "true"
+      STORAGE_BUCKET: lastbite-media
+      STORAGE_REGION: us-east-1
+      STORAGE_ACCESS_KEY: lastbite-local
+      STORAGE_SECRET_KEY: local-dev-only-minio
+      STORAGE_FORCE_PATH_STYLE: "true"
+      SEED_DEMO_DATA: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend:/app
+      - backend_node_modules:/app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "corepack enable && pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0"
+    environment:
+      VITE_API_BASE_URL: http://localhost:3000/api/v1
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      - frontend_node_modules:/app/node_modules
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  backend_node_modules:
+  frontend_node_modules:

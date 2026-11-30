@@ -1,48 +1,458 @@
-import { useEffect, useMemo, useState } from 'react'
-import { INITIAL_LISTINGS, INITIAL_ORDERS } from '../data/mockData.js'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { api, clearAccessToken, setAccessToken, uploadFile } from '../api/client.js'
 import { AppContext } from './appContext.js'
 
-function readStoredValue(key, fallback) {
-  try {
-    const stored = localStorage.getItem(key)
-    return stored ? JSON.parse(stored) : fallback
-  } catch {
-    return fallback
+function frontendRole(role) {
+  return role === 'SHOP_OWNER' ? 'shop' : role === 'SHOPPER' ? 'shopper' : 'admin'
+}
+
+function normalizeProfile(sessionUser, profile, role) {
+  if (role === 'shop') {
+    return {
+      id: sessionUser.id,
+      shopId: profile.id,
+      role,
+      name: profile.name,
+      ownerName: profile.ownerName,
+      email: profile.user.email,
+      phone: profile.phone,
+      address: profile.address,
+      city: profile.city,
+      district: profile.district,
+      verificationStatus: profile.verificationStatus,
+      openingHours: profile.profile?.openingHours || {},
+      pickupInstructions: profile.profile?.pickupInstructions || '',
+      foodCategories: profile.profile?.foodCategories || [],
+    }
+  }
+  return {
+    id: sessionUser.id,
+    role,
+    name: profile.name,
+    email: profile.email,
+    phone: profile.phone,
+    city: profile.city,
+    district: profile.district,
+    latitude: profile.latitude ?? undefined,
+    longitude: profile.longitude ?? undefined,
+    preferences: profile,
   }
 }
 
+function normalizeOrder(order) {
+  return {
+    ...order,
+    date: order.createdAt ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(order.createdAt)) : 'Today',
+    sample: false,
+  }
+}
+
+function responseItems(response) {
+  return Array.isArray(response) ? response : response?.items || []
+}
+
 export function AppProvider({ children }) {
-  const [user, setUser] = useState(() => readStoredValue('lastbite-user', null) || readStoredValue('lastbite-session-user', null))
-  const [listings, setListings] = useState(() => readStoredValue('lastbite-listings-v2', INITIAL_LISTINGS))
-  const [orders, setOrders] = useState(() => readStoredValue('lastbite-orders-v2', INITIAL_ORDERS))
-  const [favorites, setFavorites] = useState(() => readStoredValue('lastbite-favorites', []))
-  const [preferences, setPreferences] = useState(() => readStoredValue('lastbite-preferences', {}))
+  const [user, setUser] = useState(null)
+  const [listings, setListings] = useState([])
+  const [orders, setOrders] = useState([])
+  const [favorites, setFavorites] = useState([])
+  const [preferences, setPreferences] = useState({})
+  const [impact, setImpact] = useState(null)
+  const [monthlyImpact, setMonthlyImpact] = useState([])
+  const [recentImpact, setRecentImpact] = useState([])
+  const [notifications, setNotifications] = useState([])
+  const [unreadNotifications, setUnreadNotifications] = useState(0)
+  const [ready, setReady] = useState(false)
+  const [apiError, setApiError] = useState('')
+
+  const hydratePrivateData = useCallback(async (sessionUser) => {
+    if (!sessionUser) return
+    const role = frontendRole(sessionUser.role)
+    if (role === 'admin') return
+
+    if (role === 'shop') {
+      const [profile, listingRows, orderResponse, impactSummary, monthly, recent, recentNotifications] = await Promise.all([
+        api.profiles.shop(),
+        api.listings.mine(),
+        api.reservations.shopList({ limit: 100 }),
+        api.impact.summary(),
+        api.impact.monthly(),
+        api.impact.recent(),
+        api.notifications.list(),
+      ])
+      const normalizedUser = normalizeProfile(sessionUser, profile, role)
+      setUser(normalizedUser)
+      setListings(listingRows)
+      setOrders(responseItems(orderResponse).map(normalizeOrder))
+      setPreferences(profile.profile?.notificationPreferences || {})
+      setImpact(impactSummary)
+      setMonthlyImpact(monthly)
+      setRecentImpact(recent)
+      setNotifications(recentNotifications.items || [])
+      setUnreadNotifications(recentNotifications.unread || 0)
+      return
+    }
+
+    const [profile, favoriteRows, orderResponse, impactSummary, monthly, recent, recentNotifications] = await Promise.all([
+      api.profiles.shopper(),
+      api.favorites.list(),
+      api.reservations.list({ limit: 100 }),
+      api.impact.summary(),
+      api.impact.monthly(),
+      api.impact.recent(),
+      api.notifications.list(),
+    ])
+    const normalizedUser = normalizeProfile(sessionUser, profile, role)
+    setUser(normalizedUser)
+    setFavorites(favoriteRows)
+    setOrders(responseItems(orderResponse).map(normalizeOrder))
+    setPreferences({
+      ...(profile.pickupPreferences || {}),
+      distance: String(profile.maximumDistanceKm || 3),
+      categories: profile.foodPreferences || [],
+      notify: profile.notificationPreferences?.nearbyFood ?? true,
+      pickupReminders: profile.notificationPreferences?.pickupReminders ?? true,
+    })
+    setImpact(impactSummary)
+    setMonthlyImpact(monthly)
+    setRecentImpact(recent)
+    setNotifications(recentNotifications.items || [])
+    setUnreadNotifications(recentNotifications.unread || 0)
+  }, [])
+
+  const refreshData = useCallback(async (sessionUser = user) => {
+    const response = await api.listings.list({ limit: 100, page: 1 })
+    setListings(responseItems(response))
+    if (sessionUser) await hydratePrivateData(sessionUser)
+    setApiError('')
+  }, [hydratePrivateData, user])
 
   useEffect(() => {
-    localStorage.removeItem('lastbite-user')
-    sessionStorage.removeItem('lastbite-session-user')
-    if (user) {
-      const storage = user.remember ? localStorage : sessionStorage
-      storage.setItem(user.remember ? 'lastbite-user' : 'lastbite-session-user', JSON.stringify(user))
+    let active = true
+    async function bootstrap() {
+      let sessionUser = null
+      try {
+        const session = await api.auth.refresh()
+        if (!active) return
+        setAccessToken(session.accessToken)
+        const result = await api.auth.session()
+        sessionUser = result.user
+      } catch (error) {
+        if (error?.status !== 401 && active) setApiError(error.message)
+      }
+
+      try {
+        const response = await api.listings.list({ limit: 100, page: 1 })
+        if (!active) return
+        setListings(responseItems(response))
+        if (sessionUser) await hydratePrivateData(sessionUser)
+      } catch (error) {
+        if (active) setApiError(error.message)
+      } finally {
+        if (active) setReady(true)
+      }
     }
+    void bootstrap()
+    return () => { active = false }
+  }, [hydratePrivateData])
+
+  const authenticate = useCallback(async (result) => {
+    setAccessToken(result.accessToken)
+    await hydratePrivateData(result.user)
+    setApiError('')
+    return result.user
+  }, [hydratePrivateData])
+
+  const login = useCallback(async ({ email, password, role, remember }) => {
+    const result = await api.auth.login({
+      email,
+      password,
+      role: role === 'shop' ? 'SHOP_OWNER' : 'SHOPPER',
+      remember,
+    })
+    return authenticate(result)
+  }, [authenticate])
+
+  const register = useCallback(async ({ role, ...form }) => {
+    const result = role === 'shop'
+      ? await api.auth.registerShop({
+          shopName: form.shopName,
+          ownerName: form.ownerName,
+          email: form.email,
+          phone: form.phone,
+          address: form.address,
+          city: form.city,
+          category: form.category,
+          password: form.password,
+        })
+      : await api.auth.registerShopper({
+          fullName: form.fullName,
+          email: form.email,
+          phone: form.phone,
+          city: form.city,
+          password: form.password,
+        })
+    return authenticate(result)
+  }, [authenticate])
+
+  const googleLogin = useCallback(async (credential) => {
+    const result = await api.auth.google(credential)
+    if (!result.accessToken) throw new Error(result.message || 'Google sign-in is not configured.')
+    return authenticate(result)
+  }, [authenticate])
+
+  const logout = useCallback(async () => {
+    let failure
+    try {
+      await api.auth.logout()
+    } catch (error) {
+      failure = error
+    } finally {
+      clearAccessToken()
+      setUser(null)
+      setListings([])
+      setOrders([])
+      setFavorites([])
+      setImpact(null)
+      setMonthlyImpact([])
+      setRecentImpact([])
+      setNotifications([])
+      setUnreadNotifications(0)
+    }
+    if (failure) throw failure
+  }, [])
+
+  const searchListings = useCallback(async (params) => {
+    const response = await api.listings.list({ ...params, limit: 100 })
+    return responseItems(response)
+  }, [])
+
+  const loadListing = useCallback(async (id) => {
+    const listing = await api.listings.get(id)
+    setListings((current) => [listing, ...current.filter((item) => item.id !== listing.id)])
+    return listing
+  }, [])
+
+  const toggleFavorite = useCallback(async (listingId) => {
+    const saved = favorites.includes(listingId)
+    if (saved) await api.favorites.remove(listingId)
+    else await api.favorites.add(listingId)
+    setFavorites((current) => saved
+      ? current.filter((id) => id !== listingId)
+      : [...current, listingId])
+    return !saved
+  }, [favorites])
+
+  const createReservation = useCallback(async (listingId, pickupSlotId, quantity) => {
+    const response = await api.reservations.create({ listingId, pickupSlotId, quantity })
+    const order = normalizeOrder(response)
+    setOrders((current) => [order, ...current])
+    setListings((current) => current.map((item) => item.id === listingId
+      ? { ...item, quantity: Math.max(0, item.quantity - quantity) }
+      : item))
+    return order
+  }, [])
+
+  const getReservation = useCallback(async (id) => {
+    const order = normalizeOrder(await api.reservations.get(id))
+    setOrders((current) => [order, ...current.filter((item) => item.id !== order.id)])
+    return order
+  }, [])
+
+  const cancelReservation = useCallback(async (id) => {
+    const updated = normalizeOrder(await api.reservations.cancel(id))
+    setOrders((current) => current.map((item) => item.id === id ? { ...item, ...updated } : item))
+    await refreshData()
+    return updated
+  }, [refreshData])
+
+  const updateReservation = useCallback(async (id, status, collectionCode) => {
+    const updated = normalizeOrder(status === 'Ready for Pickup'
+      ? await api.reservations.ready(id)
+      : await api.reservations.collect(id, collectionCode))
+    setOrders((current) => current.map((item) => item.id === id
+      ? { ...item, ...updated, code: item.code }
+      : item))
+    if (status === 'Collected') {
+      const [summary, monthly, recent] = await Promise.all([
+        api.impact.summary(),
+        api.impact.monthly(),
+        api.impact.recent(),
+      ])
+      setImpact(summary)
+      setMonthlyImpact(monthly)
+      setRecentImpact(recent)
+    }
+    await refreshData()
+    return updated
+  }, [refreshData])
+
+  const reportReservation = useCallback((id, body) => api.reservations.report(id, body), [])
+
+  const saveListing = useCallback(async (body, id) => {
+    const listing = id ? await api.listings.update(id, body) : await api.listings.create(body)
+    await refreshData()
+    return listing
+  }, [refreshData])
+
+  const changeListingStatus = useCallback(async (id, status) => {
+    const statusCode = ({
+      Active: 'ACTIVE',
+      Draft: 'DRAFT',
+      Paused: 'PAUSED',
+      'Sold out': 'SOLD_OUT',
+      Expired: 'EXPIRED',
+    })[status] || status
+    const listing = await api.listings.setStatus(id, statusCode)
+    setListings((current) => current.map((item) => item.id === id ? listing : item))
+    return listing
+  }, [])
+
+  const deleteListing = useCallback(async (id) => {
+    await api.listings.archive(id)
+    setListings((current) => current.filter((item) => item.id !== id))
+  }, [])
+
+  const uploadListingImage = useCallback(async (file) => {
+    const target = await api.listings.uploadUrl({ contentType: file.type, sizeBytes: file.size })
+    await uploadFile(target.uploadUrl, file)
+    return {
+      key: target.key,
+      contentType: file.type,
+      sizeBytes: file.size,
+    }
+  }, [])
+
+  const saveShopperProfile = useCallback(async (body) => {
+    const profile = await api.profiles.updateShopper(body)
+    const next = normalizeProfile({ id: user.id }, profile, 'shopper')
+    setUser(next)
+    return next
   }, [user])
-  useEffect(() => localStorage.setItem('lastbite-listings-v2', JSON.stringify(listings)), [listings])
-  useEffect(() => localStorage.setItem('lastbite-orders-v2', JSON.stringify(orders)), [orders])
-  useEffect(() => localStorage.setItem('lastbite-favorites', JSON.stringify(favorites)), [favorites])
-  useEffect(() => localStorage.setItem('lastbite-preferences', JSON.stringify(preferences)), [preferences])
+
+  const saveShopProfile = useCallback(async (body) => {
+    const profile = await api.profiles.updateShop(body)
+    const next = normalizeProfile({ id: user.id }, profile, 'shop')
+    setUser(next)
+    return next
+  }, [user])
+
+  const savePreferences = useCallback(async (partial) => {
+    let remotePreferences
+    if (user?.role === 'shop') {
+      const notificationPreferences = {
+        ...(preferences.newReservationAlerts !== undefined ? { newReservationAlerts: preferences.newReservationAlerts } : {}),
+        ...(preferences.pickupReminders !== undefined ? { pickupReminders: preferences.pickupReminders } : {}),
+        ...(preferences.weeklyImpact !== undefined ? { weeklyImpact: preferences.weeklyImpact } : {}),
+        ...(partial.newReservationAlerts !== undefined ? { newReservationAlerts: partial.newReservationAlerts } : {}),
+        ...(partial.pickupReminders !== undefined ? { pickupReminders: partial.pickupReminders } : {}),
+        ...(partial.weeklyImpact !== undefined ? { weeklyImpact: partial.weeklyImpact } : {}),
+      }
+      const updated = await api.profiles.updateShop({
+        ...(partial.openingHours !== undefined ? { openingHours: partial.openingHours } : {}),
+        ...(partial.pickupInstructions !== undefined ? { pickupInstructions: partial.pickupInstructions } : {}),
+        ...(partial.foodCategories !== undefined ? { foodCategories: partial.foodCategories } : {}),
+        notificationPreferences,
+      })
+      remotePreferences = updated.profile?.notificationPreferences || {}
+    } else if (user?.role === 'shopper') {
+      const notificationPreferences = {
+        ...(preferences.notify !== undefined ? { nearbyFood: preferences.notify } : {}),
+        ...(preferences.pickupReminders !== undefined ? { pickupReminders: preferences.pickupReminders } : {}),
+        ...(partial.notify !== undefined ? { nearbyFood: partial.notify } : {}),
+        ...(partial.pickupReminders !== undefined ? { pickupReminders: partial.pickupReminders } : {}),
+      }
+      const updated = await api.profiles.updateShopper({
+        ...(partial.distance !== undefined ? { maximumDistanceKm: Number(partial.distance) } : {}),
+        ...(partial.categories !== undefined ? { foodPreferences: partial.categories } : {}),
+        ...(Object.keys(notificationPreferences).length ? { notificationPreferences } : {}),
+        ...(partial.pickup !== undefined ? { pickupPreferences: { instructions: partial.pickup } } : {}),
+        ...(partial.latitude !== undefined ? { latitude: partial.latitude } : {}),
+        ...(partial.longitude !== undefined ? { longitude: partial.longitude } : {}),
+      })
+      remotePreferences = {
+        ...preferences,
+        ...(updated.notificationPreferences?.nearbyFood !== undefined
+          ? { notify: updated.notificationPreferences.nearbyFood }
+          : {}),
+        ...(updated.notificationPreferences?.pickupReminders !== undefined
+          ? { pickupReminders: updated.notificationPreferences.pickupReminders }
+          : {}),
+        ...(updated.maximumDistanceKm ? { distance: String(updated.maximumDistanceKm) } : {}),
+        ...(updated.foodPreferences ? { categories: updated.foodPreferences } : {}),
+      }
+    }
+    setPreferences({ ...preferences, ...partial, ...(remotePreferences || {}) })
+  }, [preferences, user])
+
+  const loadNotifications = useCallback(async () => {
+    const response = await api.notifications.list()
+    setNotifications(response.items || [])
+    setUnreadNotifications(response.unread || 0)
+    return response
+  }, [])
+
+  const markNotificationRead = useCallback(async (id) => {
+    await api.notifications.read(id)
+    setNotifications((current) => current.map((item) => item.id === id ? { ...item, readAt: new Date().toISOString(), read: true } : item))
+    setUnreadNotifications((count) => Math.max(0, count - 1))
+  }, [])
+
+  const markAllNotificationsRead = useCallback(async () => {
+    await api.notifications.readAll()
+    setNotifications((current) => current.map((item) => ({ ...item, readAt: new Date().toISOString(), read: true })))
+    setUnreadNotifications(0)
+  }, [])
 
   const value = useMemo(() => ({
     user,
-    setUser,
     listings,
-    setListings,
     orders,
-    setOrders,
     favorites,
-    setFavorites,
     preferences,
-    setPreferences,
-  }), [user, listings, orders, favorites, preferences])
+    impact,
+    monthlyImpact,
+    recentImpact,
+    notifications,
+    unreadNotifications,
+    ready,
+    apiError,
+    login,
+    register,
+    googleLogin,
+    logout,
+    refreshData,
+    searchListings,
+    loadListing,
+    toggleFavorite,
+    createReservation,
+    getReservation,
+    cancelReservation,
+    updateReservation,
+    reportReservation,
+    saveListing,
+    changeListingStatus,
+    deleteListing,
+    uploadListingImage,
+    saveShopperProfile,
+    saveShopProfile,
+    savePreferences,
+    loadNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+    forgotPassword: api.auth.forgotPassword,
+    resetPassword: api.auth.resetPassword,
+    changePassword: api.auth.changePassword,
+  }), [
+    user, listings, orders, favorites, preferences, impact, monthlyImpact, recentImpact,
+    notifications, unreadNotifications, ready, apiError, login, register,
+    googleLogin, logout, refreshData, searchListings, loadListing,
+    toggleFavorite, createReservation, getReservation, cancelReservation,
+    updateReservation, reportReservation, saveListing, changeListingStatus,
+    deleteListing, uploadListingImage, saveShopperProfile, saveShopProfile,
+    savePreferences, loadNotifications, markNotificationRead,
+    markAllNotificationsRead,
+  ])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }

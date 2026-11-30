@@ -3,7 +3,7 @@ import { ArrowDownToLine, ArrowRight, BadgePercent, Check, Clock3, Eye, Leaf, Ma
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { useApp } from '../state/useApp.js'
-import { DEFAULT_CITY, DEFAULT_DISTRICT, DEFAULT_SHOP, DEFAULT_SHOP_AREA, SAMPLE_IMPACT } from '../data/mockData.js'
+import { DEFAULT_CITY, DEFAULT_SHOP, DEFAULT_SHOP_AREA } from '../data/mockData.js'
 import { formatINR } from '../utils/currency.js'
 
 const Area = lazy(() => import('recharts').then((module) => ({ default: module.Area })))
@@ -14,115 +14,252 @@ const Tooltip = lazy(() => import('recharts').then((module) => ({ default: modul
 const XAxis = lazy(() => import('recharts').then((module) => ({ default: module.XAxis })))
 const YAxis = lazy(() => import('recharts').then((module) => ({ default: module.YAxis })))
 
+function localDateTimeValue(value) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(value))
+  const part = (type) => parts.find((item) => item.type === type)?.value || ''
+  return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`
+}
+
+function localTimeValue(value) {
+  return new Date(value).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Kolkata',
+  })
+}
+
+function localDateValue(value) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(value))
+}
+
+function indiaDateTimeToISOString(value) {
+  return new Date(`${value}:00+05:30`).toISOString()
+}
+
 export function ShopDashboardPage() {
-  const { user, listings, orders } = useApp()
-  const shopOrders = orders.filter((order) => order.shopName === user?.name || order.shopName === DEFAULT_SHOP)
-  const ownListings = listings.filter((listing) => listing.shopName === user?.name || (user?.demo && listing.shopName === DEFAULT_SHOP))
+  const { user, listings, orders, impact } = useApp()
+  const shopOrders = orders
+  const ownListings = listings
   const active = ownListings.filter((listing) => listing.status === 'Active')
   const reserved = shopOrders.filter((order) => ['Reserved', 'Ready for Pickup'].includes(order.status))
   const collected = shopOrders.filter((order) => order.status === 'Collected')
+  const summary = impact || { foodKg: 0, moneySaved: 0, co2Kg: 0 }
   const stats = [
     { label: 'Active listings', value: active.length, icon: <Store size={18} />, tone: 'green' },
     { label: 'Reserved items', value: reserved.length, icon: <PackageCheck size={18} />, tone: 'amber' },
     { label: 'Items collected', value: collected.length, icon: <Check size={18} />, tone: 'blue' },
-    { label: 'Food rescued', value: `${(SAMPLE_IMPACT.foodKg + collected.length * 1.2).toFixed(1)} kg`, icon: <Leaf size={18} />, tone: 'green' },
-    { label: 'Sales from surplus', value: formatINR(collected.reduce((sum, order) => sum + order.price, 0) + 3200), icon: <BadgePercent size={18} />, tone: 'amber' },
-    { label: 'CO₂e avoided', value: `${(SAMPLE_IMPACT.co2Kg + collected.length * .8).toFixed(1)} kg`, icon: <Leaf size={18} />, tone: 'blue' },
+    { label: 'Food rescued', value: `${Number(summary.foodKg).toFixed(1)} kg`, icon: <Leaf size={18} />, tone: 'green' },
+    { label: 'Sales from surplus', value: formatINR(collected.reduce((sum, order) => sum + order.price, 0)), icon: <BadgePercent size={18} />, tone: 'amber' },
+    { label: 'Estimated CO₂e avoided', value: `${Number(summary.co2Kg).toFixed(1)} kg`, icon: <Leaf size={18} />, tone: 'blue' },
   ]
-  return <><div className="page-welcome shop-welcome"><div><span className="section-eyebrow">Shop workspace · Sample data</span><h1>{user?.name || DEFAULT_SHOP}</h1><p>Here’s how your surplus shelf is doing today.</p></div><Link className="button button--green" to="/shop/listings/new"><Plus size={16} /> Add new listing</Link></div><div className="shop-verification"><span className="verification-dot" /><span><strong>Demo verification</strong><small>Shop review is simulated. No live verification is connected.</small></span><button onClick={() => toast('Verification documents are a demo placeholder.')}>View status <ArrowRight size={14} /></button></div><div className="shop-stat-grid">{stats.map((item) => <article className={`shop-stat shop-stat--${item.tone}`} key={item.label}><span>{item.icon}</span><small>{item.label}</small><strong>{item.value}</strong></article>)}</div><div className="shop-dash-grid"><section className="shop-panel"><div className="shop-panel-heading"><div><span className="section-eyebrow">Needs your attention</span><h2>Recent reservations</h2></div><Link to="/shop/orders">View orders <ArrowRight size={14} /></Link></div>{shopOrders.length ? <div className="shop-recent-orders">{shopOrders.slice(0, 4).map((order) => <div className="shop-recent-row" key={order.id}><img src={order.image} alt="" /><div><strong>{order.itemName}</strong><span>{order.quantity} item · {order.pickupWindow}</span></div><span className={`status-tag status-tag--${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span></div>)}</div> : <p className="shop-empty-line">New reservations will show up here.</p>}</section><section className="shop-panel"><div className="shop-panel-heading"><div><span className="section-eyebrow">Listing performance</span><h2>Your active shelf</h2></div><Link to="/shop/listings">Manage <ArrowRight size={14} /></Link></div>{active.slice(0, 4).map((listing) => <div className="performance-row" key={listing.id}><span>{listing.name}</span><strong>{listing.quantity} left</strong><div><i style={{ width: `${Math.min(100, Math.max(12, listing.quantity * 12))}%` }} /></div></div>)}</section></div><section className="quick-actions"><span className="section-eyebrow">Quick actions</span><div><Link to="/shop/listings/new"><Plus size={17} /> Add new listing</Link><Link to="/shop/orders"><PackageCheck size={17} /> View orders</Link><Link to="/shop/impact"><Leaf size={17} /> View impact</Link><Link to="/shop/profile"><Settings size={17} /> Edit shop profile</Link></div></section><p className="sample-data-note">All activity and impact values on this dashboard are illustrative demo data.</p></>
+  return <><div className="page-welcome shop-welcome"><div><span className="section-eyebrow">Shop workspace</span><h1>{user?.name || DEFAULT_SHOP}</h1><p>Here’s how your surplus shelf is doing today.</p></div><Link className="button button--green" to="/shop/listings/new"><Plus size={16} /> Add new listing</Link></div>{user?.verificationStatus !== 'VERIFIED' && <div className="shop-verification"><span className="verification-dot" /><span><strong>Verification: {user?.verificationStatus || 'PENDING'}</strong><small>Shops must be verified before publishing public listings.</small></span></div>}<div className="shop-stat-grid">{stats.map((item) => <article className={`shop-stat shop-stat--${item.tone}`} key={item.label}><span>{item.icon}</span><small>{item.label}</small><strong>{item.value}</strong></article>)}</div><div className="shop-dash-grid"><section className="shop-panel"><div className="shop-panel-heading"><div><span className="section-eyebrow">Needs your attention</span><h2>Recent reservations</h2></div><Link to="/shop/orders">View orders <ArrowRight size={14} /></Link></div>{shopOrders.length ? <div className="shop-recent-orders">{shopOrders.slice(0, 4).map((order) => <div className="shop-recent-row" key={order.id}><img src={order.image} alt="" /><div><strong>{order.itemName}</strong><span>{order.quantity} item · {order.pickupWindow}</span></div><span className={`status-tag status-tag--${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span></div>)}</div> : <p className="shop-empty-line">New reservations will show up here.</p>}</section><section className="shop-panel"><div className="shop-panel-heading"><div><span className="section-eyebrow">Listing performance</span><h2>Your active shelf</h2></div><Link to="/shop/listings">Manage <ArrowRight size={14} /></Link></div>{active.slice(0, 4).map((listing) => <div className="performance-row" key={listing.id}><span>{listing.name}</span><strong>{listing.quantity} left</strong><div><i style={{ width: `${Math.min(100, Math.max(12, listing.quantity * 12))}%` }} /></div></div>)}</section></div><section className="quick-actions"><span className="section-eyebrow">Quick actions</span><div><Link to="/shop/listings/new"><Plus size={17} /> Add new listing</Link><Link to="/shop/orders"><PackageCheck size={17} /> View orders</Link><Link to="/shop/impact"><Leaf size={17} /> View impact</Link><Link to="/shop/profile"><Settings size={17} /> Edit shop profile</Link></div></section><p className="sample-data-note">Impact values are estimates based on completed pickups.</p></>
 }
 
 export function ShopListingsPage() {
-  const { user, listings: allListings, setListings } = useApp()
+  const { listings, changeListingStatus, deleteListing } = useApp()
   const [params, setParams] = useSearchParams()
   const status = params.get('status') || 'Active'
   const query = params.get('q') || ''
   const statuses = ['Active', 'Draft', 'Paused', 'Expired', 'Sold out']
-  const listings = allListings.filter((listing) => listing.shopName === user?.name || (user?.demo && listing.shopName === DEFAULT_SHOP))
   const filtered = listings.filter((listing) => (listing.status === status || status === 'All') && `${listing.name} ${listing.shopName}`.toLowerCase().includes(query.toLowerCase()))
-  function updateStatus(listing, nextStatus) {
-    setListings((current) => current.map((item) => item.id === listing.id ? { ...item, status: nextStatus } : item))
-    toast.success(`Listing ${nextStatus === 'Paused' ? 'paused' : nextStatus.toLowerCase()}.`)
+  async function updateStatus(listing, nextStatus) {
+    try {
+      await changeListingStatus(listing.id, nextStatus)
+      toast.success(`Listing ${nextStatus === 'Paused' ? 'paused' : nextStatus.toLowerCase()}.`)
+    } catch (error) {
+      toast.error(error.message || 'Listing status could not be updated.')
+    }
   }
-  function removeListing(listing) {
+  async function removeListing(listing) {
     if (!window.confirm(`Delete “${listing.name}”? This cannot be undone.`)) return
-    setListings((current) => current.filter((item) => item.id !== listing.id))
-    toast.success('Listing deleted.')
+    try {
+      await deleteListing(listing.id)
+      toast.success('Listing deleted.')
+    } catch (error) {
+      toast.error(error.message || 'Listing could not be deleted.')
+    }
   }
-  return <><div className="page-welcome"><div><span className="section-eyebrow">Your food, in the neighborhood</span><h1>Listings</h1><p>Manage what’s on your rescue shelf.</p></div><Link className="button button--green" to="/shop/listings/new"><Plus size={16} /> Create listing</Link></div><div className="listing-manager-tools"><label><Search size={16} /><input value={query} onChange={(event) => { const next = new URLSearchParams(params); if (event.target.value) next.set('q', event.target.value); else next.delete('q'); setParams(next, { replace: true }) }} placeholder="Search your listings" /></label><span className="sample-label"><i /> SAMPLE LISTINGS</span></div><div className="orders-tabs listing-tabs" role="tablist">{statuses.map((item) => <button key={item} className={status === item ? 'is-active' : ''} role="tab" aria-selected={status === item} onClick={() => setParams({ status: item, ...(query ? { q: query } : {}) })}>{item}<span>{listings.filter((listing) => listing.status === item).length}</span></button>)}</div>{filtered.length ? <div className="shop-listing-table"><div className="shop-table-head"><span>Food listing</span><span>Price</span><span>Qty left</span><span>Pickup window</span><span>Status</span><span>Actions</span></div>{filtered.map((listing) => <article className="shop-listing-row" key={listing.id}><div className="shop-listing-name"><img src={listing.image} alt="" /><div><strong>{listing.name}</strong><span>{listing.category} · {listing.shopArea}</span><small><Eye size={12} /> {listing.views || 24} views · {listing.reservations || 2} reservations</small></div></div><span className="table-price">{formatINR(listing.price)} <del>{formatINR(listing.originalPrice)}</del></span><span>{listing.quantity}</span><span className="table-pickup">{listing.pickupWindow}</span><span className={`status-tag status-tag--${listing.status.toLowerCase().replaceAll(' ', '-')}`}>{listing.status}</span><div className="listing-row-actions"><Link className="table-action" to={`/shop/listings/new?edit=${listing.id}`} aria-label={`Edit ${listing.name}`}>Edit</Link>{listing.status === 'Active' ? <button className="table-action" onClick={() => updateStatus(listing, 'Paused')}>Pause</button> : listing.status === 'Paused' ? <button className="table-action" onClick={() => updateStatus(listing, 'Active')}>Resume</button> : <button className="table-action" onClick={() => updateStatus(listing, 'Active')}>Relist</button>}<button className="table-action table-action--danger" aria-label={`Delete ${listing.name}`} onClick={() => removeListing(listing)}><Trash2 size={14} /></button><button className="table-action" onClick={() => updateStatus(listing, 'Sold out')}>Sold out</button></div></article>)}</div> : <div className="empty-state"><span><Store size={22} /></span><h2>No {status.toLowerCase()} listings</h2><p>Create a listing and share your surplus with neighbors.</p><Link className="button button--green" to="/shop/listings/new">Create listing <Plus size={15} /></Link></div>}</>
+  return <><div className="page-welcome"><div><span className="section-eyebrow">Your food, in the neighborhood</span><h1>Listings</h1><p>Manage what’s on your rescue shelf.</p></div><Link className="button button--green" to="/shop/listings/new"><Plus size={16} /> Create listing</Link></div><div className="listing-manager-tools"><label><Search size={16} /><input value={query} onChange={(event) => { const next = new URLSearchParams(params); if (event.target.value) next.set('q', event.target.value); else next.delete('q'); setParams(next, { replace: true }) }} placeholder="Search your listings" /></label><span className="sample-label"><i /> YOUR LISTINGS</span></div><div className="orders-tabs listing-tabs" role="tablist">{statuses.map((item) => <button key={item} className={status === item ? 'is-active' : ''} role="tab" aria-selected={status === item} onClick={() => setParams({ status: item, ...(query ? { q: query } : {}) })}>{item}<span>{listings.filter((listing) => listing.status === item).length}</span></button>)}</div>{filtered.length ? <div className="shop-listing-table"><div className="shop-table-head"><span>Food listing</span><span>Price</span><span>Qty left</span><span>Pickup window</span><span>Status</span><span>Actions</span></div>{filtered.map((listing) => <article className="shop-listing-row" key={listing.id}><div className="shop-listing-name"><img src={listing.image} alt="" /><div><strong>{listing.name}</strong><span>{listing.category} · {listing.shopArea}</span><small><Eye size={12} /> {listing.views || 24} views · {listing.reservations || 2} reservations</small></div></div><span className="table-price">{formatINR(listing.price)} <del>{formatINR(listing.originalPrice)}</del></span><span>{listing.quantity}</span><span className="table-pickup">{listing.pickupWindow}</span><span className={`status-tag status-tag--${listing.status.toLowerCase().replaceAll(' ', '-')}`}>{listing.status}</span><div className="listing-row-actions"><Link className="table-action" to={`/shop/listings/new?edit=${listing.id}`} aria-label={`Edit ${listing.name}`}>Edit</Link>{listing.status === 'Active' ? <button className="table-action" onClick={() => updateStatus(listing, 'Paused')}>Pause</button> : listing.status === 'Paused' ? <button className="table-action" onClick={() => updateStatus(listing, 'Active')}>Resume</button> : <button className="table-action" onClick={() => updateStatus(listing, 'Active')}>Relist</button>}<button className="table-action table-action--danger" aria-label={`Delete ${listing.name}`} onClick={() => removeListing(listing)}><Trash2 size={14} /></button><button className="table-action" onClick={() => updateStatus(listing, 'Sold out')}>Sold out</button></div></article>)}</div> : <div className="empty-state"><span><Store size={22} /></span><h2>No {status.toLowerCase()} listings</h2><p>Create a listing and share your surplus with neighbors.</p><Link className="button button--green" to="/shop/listings/new">Create listing <Plus size={15} /></Link></div>}</>
 }
 
 export function ListingFormPage() {
-  const { user, listings, setListings } = useApp()
+  const { user, listings, saveListing, uploadListingImage } = useApp()
   const [params] = useSearchParams()
   const editId = params.get('edit')
   const existing = listings.find((listing) => listing.id === editId)
   const [originalPrice, setOriginalPrice] = useState(existing?.originalPrice ?? '')
   const [price, setPrice] = useState(existing?.price ?? '')
   const [image, setImage] = useState(existing?.image || '')
+  const [imageFile, setImageFile] = useState(null)
   const [error, setError] = useState('')
-  const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const [saving, setSaving] = useState(false)
+  const [today] = useState(() => localDateValue(new Date()))
   const navigate = useNavigate()
   const discount = originalPrice && price ? Math.max(0, Math.round((1 - Number(price) / Number(originalPrice)) * 100)) : 0
 
-  function submit(event, asDraft = false) {
+  async function submit(event, asDraft = false) {
     event.preventDefault()
     setError('')
     const form = event.currentTarget.form || event.currentTarget.closest('form')
     if (!asDraft && !form.reportValidity()) return
     const data = Object.fromEntries(new FormData(form).entries())
     if (!asDraft) {
+      if (user?.verificationStatus !== 'VERIFIED') return setError('Your shop must be verified before publishing. Save this as a draft in the meantime.')
       if (Number(price) >= Number(originalPrice)) return setError('Discounted price must be lower than the original price.')
       if (Number(price) <= 0 || Number(originalPrice) <= 0) return setError('Enter prices greater than zero.')
-      if (new Date(data.expiry) <= new Date()) return setError('Expiry must be a future date and time.')
+      if (new Date(indiaDateTimeToISOString(data.expiry)) <= new Date()) return setError('Expiry must be a future date and time.')
       const start = Number(data.pickupStart.replace(':', ''))
       const end = Number(data.pickupEnd.replace(':', ''))
       if (start >= end) return setError('Pickup end time must be after the start time.')
     }
-    const expiry = data.expiry ? new Date(data.expiry) : new Date(Date.now() + 24 * 60 * 60 * 1000)
-    const pickupStart = data.pickupStart || '16:00'
-    const pickupEnd = data.pickupEnd || '18:00'
+    const pickupDate = data.pickupDate || today
+    const dateTime = (date, time) => new Date(`${date}T${time || '16:00'}:00+05:30`).toISOString()
     const listing = {
-      id: existing?.id || `list-${Date.now()}`,
-      name: (data.name || '').trim() || 'Untitled surplus draft', category: data.category || 'Other', shopName: user?.name || DEFAULT_SHOP, shopArea: data.area || DEFAULT_SHOP_AREA, district: user?.district || user?.city || DEFAULT_DISTRICT, distance: 0.6,
-      originalPrice: Number(originalPrice) || 0, price: Number(price) || 0, quantity: Math.max(1, Number(data.quantity) || 1), expiryHours: Math.max(1, Math.ceil((expiry - new Date()) / 3600000)),
-      pickupWindow: `${data.pickupDate || today}, ${pickupStart}–${pickupEnd}`, description: (data.description || '').trim(), ingredients: data.ingredients || 'Not provided.',
-      allergens: data.allergens || 'Please ask the shop before collection.', collectionInstructions: data.instructions || 'Ask for your LastBite order at the counter.', storageInstructions: data.storage || 'Please collect within the pickup window.', image: image || 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=960&q=85',
-      status: asDraft ? 'Draft' : 'Active', views: existing?.views || 0, reservations: existing?.reservations || 0,
+      name: (data.name || '').trim(),
+      category: data.category || 'Other',
+      description: (data.description || '').trim(),
+      originalPrice: Number(originalPrice) || 0,
+      discountedPrice: Number(price) || 0,
+      quantity: Math.max(1, Number(data.quantity) || 1),
+      expiresAt: data.expiry ? indiaDateTimeToISOString(data.expiry) : undefined,
+      pickupDate: new Date(`${pickupDate}T00:00:00+05:30`).toISOString(),
+      pickupStartAt: dateTime(pickupDate, data.pickupStart),
+      pickupEndAt: dateTime(pickupDate, data.pickupEnd || '18:00'),
+      ingredients: data.ingredients || '',
+      allergens: data.allergens || '',
+      storageInstructions: data.storage || '',
+      collectionInstructions: data.instructions || '',
+      status: asDraft || existing?.statusCode === 'DRAFT'
+        ? 'DRAFT'
+        : existing?.statusCode === 'PAUSED' ? 'PAUSED' : 'ACTIVE',
     }
-    setListings((current) => existing ? current.map((item) => item.id === existing.id ? listing : item) : [listing, ...current])
-    toast.success(asDraft ? 'Draft saved locally.' : 'Your listing is on the demo shelf.')
-    navigate('/shop/listings')
+    setSaving(true)
+    try {
+      if (imageFile) listing.images = [await uploadListingImage(imageFile)]
+      await saveListing(listing, existing?.id)
+      toast.success(asDraft ? 'Draft saved.' : 'Listing published.')
+      navigate('/shop/listings')
+    } catch (requestError) {
+      setError(requestError.message || 'Listing could not be saved.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   function previewImage(event) {
     const file = event.target.files?.[0]
     if (!file) return
-    if (!file.type.startsWith('image/')) return setError('Choose an image file to preview.')
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)) return setError('Choose a JPG, PNG, WebP, or AVIF image.')
+    if (file.size > 5_242_880) return setError('Images must be 5 MB or smaller.')
+    setImageFile(file)
     const reader = new FileReader()
     reader.onload = () => setImage(String(reader.result))
     reader.readAsDataURL(file)
   }
 
-  return <><div className="page-welcome"><div><span className="section-eyebrow">Share your surplus</span><h1>{existing ? 'Edit listing' : 'Create a listing'}</h1><p>Give neighbors the details they need to collect with confidence.</p></div><span className="sample-label"><i /> DEMO SHOP</span></div><form className="listing-form-layout" onSubmit={(event) => submit(event)}><div className="listing-form-main"><section className="form-section"><h2>Food details</h2><label>Food name<input name="name" required maxLength="70" defaultValue={existing?.name || ''} placeholder="e.g. Morning pastry bundle" /></label><div className="form-two-col"><label>Food category<select name="category" required defaultValue={existing?.category || ''}><option value="" disabled>Choose category</option>{['Bakery', 'Produce', 'Prepared meals', 'Dairy', 'Pantry', 'Desserts', 'Other'].map((item) => <option key={item}>{item}</option>)}</select></label><label>Available quantity<input name="quantity" type="number" min="1" max="100" required defaultValue={existing?.quantity || 1} /></label></div><label>Description<textarea name="description" rows="3" maxLength="280" required defaultValue={existing?.description || ''} placeholder="What’s in this bundle? How was it prepared?" /></label><label>Ingredients<input name="ingredients" defaultValue={existing?.ingredients || ''} placeholder="Separate ingredients with commas" /></label><label>Allergen information<input name="allergens" defaultValue={existing?.allergens || ''} placeholder="Mention allergens or shared-kitchen notes" /></label><label>Storage instructions<input name="storage" placeholder="e.g. Keep chilled; enjoy today" /></label></section><section className="form-section"><h2>Price & collection</h2><div className="form-two-col"><label>Original price (INR)<input name="originalPrice" type="number" min="1" step="1" required value={originalPrice} onChange={(event) => setOriginalPrice(event.target.value)} placeholder="0" /></label><label>LastBite price (INR)<input name="price" type="number" min="1" step="1" required value={price} onChange={(event) => setPrice(event.target.value)} placeholder="0" /></label></div><p className="discount-calculation"><BadgePercent size={15} />{discount ? `${discount}% discount for shoppers` : 'Discount calculates as you set the price.'}</p><div className="form-two-col"><label>Expiry date & time<input name="expiry" type="datetime-local" required /></label><label>Pickup date<input name="pickupDate" type="date" required defaultValue={today} /></label><label>Pickup starts<input name="pickupStart" type="time" required defaultValue="16:00" /></label><label>Pickup ends<input name="pickupEnd" type="time" required defaultValue="18:00" /></label></div><label>Collection instructions<textarea name="instructions" rows="2" placeholder="Where should shoppers collect their order?" /></label></section><section className="form-section"><h2>Food photo</h2><label className="listing-image-upload"><input type="file" accept="image/*" onChange={previewImage} /><span>＋</span><strong>Choose a food photo</strong><small>JPG or PNG · A clear photo helps your listing stand out.</small></label></section>{error && <p className="form-error" role="alert">{error}</p>}<div className="listing-form-actions"><button className="button button--green" type="submit">{existing ? 'Save changes' : 'Publish listing'} <ArrowRight size={16} /></button><button className="button button--outline-dark" type="button" onClick={(event) => submit(event, true)}>Save as draft</button><button className="link-button" type="button" onClick={() => navigate('/shop/listings')}>Cancel</button></div></div><aside className="listing-preview"><span className="section-eyebrow">Preview</span><h2>Shopper view</h2><article className="listing-card preview-card"><div className="listing-image-wrap">{image ? <img className="listing-image" src={image} alt="Listing preview" /> : <div className="preview-image-empty"><ShoppingBag size={25} /><span>Your photo</span></div>}{discount > 0 && <span className="discount-tag">{discount}% less</span>}</div><div className="listing-card-content"><div className="listing-shop-line"><span>Coimbatore Millet Bakery</span><span><MapPin size={12} /> 0.6 km</span></div><strong className="listing-title">{existing?.name || 'Your food name'}</strong><div className="listing-price-row"><span className="listing-price">{formatINR(Number(price || 0))}</span><del>{formatINR(Number(originalPrice || 0))}</del></div><div className="listing-card-foot"><span><Clock3 size={13} /> Pickup today</span><span>Sample preview</span></div></div></article><p>Preview values use the information in this form. Your listing remains in demo mode.</p></aside></form></>
+  return <>
+    <div className="page-welcome">
+      <div><span className="section-eyebrow">Share your surplus</span><h1>{existing ? 'Edit listing' : 'Create a listing'}</h1><p>Give neighbors the details they need to collect with confidence.</p></div>
+      <span className="sample-label"><i /> {user?.verificationStatus === 'VERIFIED' ? 'VERIFIED SHOP' : 'DRAFT ONLY'}</span>
+    </div>
+    <form className="listing-form-layout" onSubmit={(event) => submit(event)}>
+      <div className="listing-form-main">
+        <section className="form-section">
+          <h2>Food details</h2>
+          <label>Food name<input name="name" required maxLength="120" defaultValue={existing?.name || ''} placeholder="e.g. Morning pastry bundle" /></label>
+          <div className="form-two-col">
+            <label>Food category<select name="category" required defaultValue={existing?.category || ''}><option value="" disabled>Choose category</option>{['Bakery', 'Produce', 'Prepared meals', 'Dairy', 'Pantry', 'Sweets', 'Other'].map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label>Available quantity<input name="quantity" type="number" min="1" max="1000" required defaultValue={existing?.quantity || 1} /></label>
+          </div>
+          <label>Description<textarea name="description" rows="3" maxLength="1000" required defaultValue={existing?.description || ''} placeholder="What’s in this bundle? How was it prepared?" /></label>
+          <label>Ingredients<input name="ingredients" defaultValue={existing?.ingredients || ''} placeholder="Separate ingredients with commas" /></label>
+          <label>Allergen information<input name="allergens" defaultValue={existing?.allergens || ''} placeholder="Mention allergens or shared-kitchen notes" /></label>
+          <label>Storage instructions<input name="storage" defaultValue={existing?.storageInstructions || ''} placeholder="e.g. Keep chilled; enjoy today" /></label>
+        </section>
+        <section className="form-section">
+          <h2>Price & collection</h2>
+          <div className="form-two-col">
+            <label>Original price (INR)<input name="originalPrice" type="number" min="1" step="0.01" required value={originalPrice} onChange={(event) => setOriginalPrice(event.target.value)} placeholder="0" /></label>
+            <label>LastBite price (INR)<input name="price" type="number" min="1" step="0.01" required value={price} onChange={(event) => setPrice(event.target.value)} placeholder="0" /></label>
+          </div>
+          <p className="discount-calculation"><BadgePercent size={15} />{discount ? `${discount}% discount for shoppers` : 'Discount calculates as you set the price.'}</p>
+          <div className="form-two-col">
+            <label>Expiry date & time<input name="expiry" type="datetime-local" required defaultValue={existing?.expiresAt ? localDateTimeValue(existing.expiresAt) : ''} /></label>
+            <label>Pickup date<input name="pickupDate" type="date" required defaultValue={existing?.pickupDate ? localDateValue(existing.pickupDate) : today} /></label>
+            <label>Pickup starts<input name="pickupStart" type="time" required defaultValue={existing?.pickupStartAt ? localTimeValue(existing.pickupStartAt) : '16:00'} /></label>
+            <label>Pickup ends<input name="pickupEnd" type="time" required defaultValue={existing?.pickupEndAt ? localTimeValue(existing.pickupEndAt) : '18:00'} /></label>
+          </div>
+          <label>Collection instructions<textarea name="instructions" rows="2" defaultValue={existing?.collectionInstructions || ''} placeholder="Where should shoppers collect their order?" /></label>
+        </section>
+        <section className="form-section">
+          <h2>Food photo</h2>
+          <label className="listing-image-upload"><input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={previewImage} /><span>＋</span><strong>Choose a food photo</strong><small>JPG, PNG, WebP or AVIF · Up to 5 MB.</small></label>
+        </section>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <div className="listing-form-actions">
+          <button className="button button--green" type="submit" disabled={saving}>{saving ? 'Saving…' : existing ? 'Save changes' : 'Publish listing'} {!saving && <ArrowRight size={16} />}</button>
+          <button className="button button--outline-dark" type="button" disabled={saving} onClick={(event) => submit(event, true)}>Save as draft</button>
+          <button className="link-button" type="button" onClick={() => navigate('/shop/listings')}>Cancel</button>
+        </div>
+      </div>
+      <aside className="listing-preview">
+        <span className="section-eyebrow">Preview</span><h2>Shopper view</h2>
+        <article className="listing-card preview-card">
+          <div className="listing-image-wrap">{image ? <img className="listing-image" src={image} alt="Listing preview" /> : <div className="preview-image-empty"><ShoppingBag size={25} /><span>Your photo</span></div>}{discount > 0 && <span className="discount-tag">{discount}% less</span>}</div>
+          <div className="listing-card-content"><div className="listing-shop-line"><span>{user?.name}</span><span><MapPin size={12} /> {user?.district}</span></div><strong className="listing-title">{existing?.name || 'Your food name'}</strong><div className="listing-price-row"><span className="listing-price">{formatINR(Number(price || 0))}</span><del>{formatINR(Number(originalPrice || 0))}</del></div><div className="listing-card-foot"><span><Clock3 size={13} /> Pickup details shown to shoppers</span><span>Preview</span></div></div>
+        </article>
+        <p>Listing changes are saved to your shop account.</p>
+      </aside>
+    </form>
+  </>
 }
 
 export function ShopOrdersPage() {
-  const { user, orders, setOrders } = useApp()
+  const { orders, updateReservation, cancelReservation } = useApp()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('All orders')
-  const shopOrders = orders.filter((order) => order.shopName === user?.name || order.shopName === DEFAULT_SHOP).filter((order) => (status === 'All orders' || order.status === status) && `${order.id} ${order.itemName} ${order.shopName}`.toLowerCase().includes(query.toLowerCase()))
-  function updateOrder(order, nextStatus) {
-    setOrders((current) => current.map((item) => item.id === order.id ? { ...item, status: nextStatus } : item))
-    toast.success(nextStatus === 'Collected' ? 'Collection confirmed. Sample impact updated.' : `Order marked ${nextStatus.toLowerCase()}.`)
+  const shopOrders = orders.filter((order) => (status === 'All orders' || order.status === status) && `${order.id} ${order.itemName} ${order.shopName} ${order.shopperName}`.toLowerCase().includes(query.toLowerCase()))
+  async function updateOrder(order, nextStatus) {
+    try {
+      if (nextStatus === 'Cancelled') await cancelReservation(order.id)
+      else if (nextStatus === 'Collected') {
+        const code = window.prompt('Enter the shopper’s 6-digit collection code:')
+        if (!code) return
+        await updateReservation(order.id, nextStatus, code.replace(/\s/g, ''))
+      } else await updateReservation(order.id, nextStatus)
+      toast.success(nextStatus === 'Collected' ? 'Collection confirmed.' : `Order marked ${nextStatus.toLowerCase()}.`)
+    } catch (error) {
+      toast.error(error.message || 'Order could not be updated.')
+    }
   }
   return <><div className="page-welcome"><div><span className="section-eyebrow">Shopper pickups</span><h1>Orders</h1><p>Confirm each collection and keep your shelf current.</p></div><span className="sample-label"><i /> SAMPLE ORDERS</span></div><div className="listing-manager-tools"><label><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by order, shopper, or food" /></label><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by order status"><option>All orders</option>{['Reserved', 'Ready for Pickup', 'Collected', 'Cancelled'].map((item) => <option key={item}>{item}</option>)}</select></div>{shopOrders.length ? <div className="shop-orders-list">{shopOrders.map((order) => <article className="shop-order-card" key={order.id}><img src={order.image} alt="" /><div className="shop-order-main"><span className="order-id">{order.id} · {order.date}</span><strong>{order.itemName}</strong><span>{order.quantity} item · {order.pickupWindow}</span><span className="shopper-name">Shopper: Ananya Rao <span className={`status-tag status-tag--${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span></span></div><div className="shop-order-code"><span>Collection code</span><strong>{order.code}</strong></div><div className="shop-order-actions">{order.status === 'Reserved' && <button className="button button--green button--small" onClick={() => updateOrder(order, 'Ready for Pickup')}>Mark ready <Check size={14} /></button>}{order.status === 'Ready for Pickup' && <button className="button button--green button--small" onClick={() => updateOrder(order, 'Collected')}>Confirm collection <PackageCheck size={14} /></button>}{['Reserved', 'Ready for Pickup'].includes(order.status) && <button className="link-button" onClick={() => { if (window.confirm('Cancel this pickup reservation?')) updateOrder(order, 'Cancelled') }}>Cancel order</button>}{order.status === 'Collected' && <span className="collection-done"><Check size={14} /> Collected</span>}</div></article>)}</div> : <div className="empty-state"><span><PackageCheck size={22} /></span><h2>No orders match</h2><p>Try a different status or search term. New reservations appear here.</p><button className="button button--green" onClick={() => { setStatus('All orders'); setQuery('') }}>Clear search</button></div>}</>
 }
 
 function ShopImpactContent() {
-  const { orders, listings } = useApp()
+  const { orders, listings, impact, monthlyImpact } = useApp()
+  const SAMPLE_IMPACT = {
+    foodKg: impact?.foodKg || 0,
+    moneySaved: impact?.moneySaved || 0,
+    co2Kg: impact?.co2Kg || 0,
+    rescuedOrders: impact?.rescuedOrders || 0,
+    monthly: monthlyImpact,
+  }
   const collected = orders.filter((order) => order.status === 'Collected')
-  const sales = collected.reduce((sum, order) => sum + order.price, 0) + 320000
+  const sales = collected.reduce((sum, order) => sum + order.price, 0)
   function downloadReport() {
     const rows = [['Metric', 'Sample value'], ['Food rescued (kg)', SAMPLE_IMPACT.foodKg], ['Completed orders', collected.length + 3], ['Surplus sales (INR)', sales], ['Estimated CO2e avoided (kg)', SAMPLE_IMPACT.co2Kg]]
     const content = rows.map((row) => row.join(',')).join('\n')
@@ -142,21 +279,71 @@ function ShopMetric({ label, value, note, icon }) {
 }
 
 export function ShopProfilePage() {
-  const { user, setUser } = useApp()
+  const { user, saveShopProfile, savePreferences, preferences, changePassword } = useApp()
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [passwordError, setPasswordError] = useState('')
   const [shopName, setShopName] = useState(user?.name || DEFAULT_SHOP)
   const [address, setAddress] = useState(user?.address || `${DEFAULT_SHOP_AREA}, ${DEFAULT_CITY}`)
-  const [hours, setHours] = useState('Mon–Sat, 8:00 AM–6:00 PM')
-  const [instructions, setInstructions] = useState('Ask for your LastBite order at the counter.')
-  function save(event) {
+  const [hours, setHours] = useState(user?.openingHours?.daily || 'Mon–Sat, 8:00 AM–6:00 PM')
+  const [instructions, setInstructions] = useState(user?.pickupInstructions || 'Ask for your LastBite order at the counter.')
+  async function save(event) {
     event.preventDefault()
-    setUser({ ...user, name: shopName, address })
-    setEditing(false)
-    setSaved(true)
-    toast.success('Shop details saved locally.')
+    try {
+      await saveShopProfile({ shopName, address })
+      await savePreferences({ openingHours: { daily: hours }, pickupInstructions: instructions })
+      setEditing(false)
+      setSaved(true)
+      toast.success('Shop details saved.')
+    } catch (error) {
+      toast.error(error.message || 'Shop details could not be saved.')
+    }
   }
-  return <><div className="page-welcome"><div><span className="section-eyebrow">Your shop on LastBite</span><h1>Shop profile</h1><p>Help neighbors know what to expect at collection.</p></div><span className="status-tag">Demo verified</span></div><section className="shop-profile-card"><div className="shop-profile-header"><span className="shop-logo-placeholder"><Store size={25} /></span><div><h2>{shopName}</h2><span><MapPin size={13} /> {address}</span></div><span className="status-tag">Demo verified</span>{!editing && <button className="button button--outline-dark button--small" onClick={() => setEditing(true)}>Edit profile</button>}</div>{editing ? <form className="shop-profile-form" onSubmit={save}><label>Shop name<input value={shopName} onChange={(event) => setShopName(event.target.value)} required /></label><label>Shop address<input value={address} onChange={(event) => setAddress(event.target.value)} required /></label><label>Opening hours<input value={hours} onChange={(event) => setHours(event.target.value)} required /></label><label>Pickup instructions<textarea rows="3" value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label><div className="profile-form-actions"><button type="submit" className="button button--green">Save changes <Check size={15} /></button><button type="button" className="button button--outline-dark" onClick={() => setEditing(false)}>Cancel</button></div></form> : <div className="shop-profile-details"><div><span>Owner</span><strong>{user?.ownerName || user?.name || 'Shop owner'}</strong></div><div><span>Email</span><strong>{user?.email || 'hello@shop.example'}</strong></div><div><span>Phone</span><strong>{user?.phone || 'Not added'}</strong></div><div><span>Opening hours</span><strong>{hours}</strong></div><div className="profile-full-row"><span>Pickup instructions</span><strong>{instructions}</strong></div></div>}{saved && <p className="success-inline"><Check size={15} /> Profile updates saved locally.</p>}</section><div className="shop-profile-settings"><section className="shop-panel"><h2>Notifications</h2><label className="profile-toggle"><span><strong>New reservation alerts</strong><small>When a shopper reserves a listing.</small></span><input type="checkbox" defaultChecked /></label><label className="profile-toggle"><span><strong>Pickup reminders</strong><small>Before the collection window starts.</small></span><input type="checkbox" defaultChecked /></label><label className="profile-toggle"><span><strong>Weekly impact summary</strong><small>A local demo summary each week.</small></span><input type="checkbox" /></label></section><section className="shop-panel"><h2>Account & support</h2><button className="profile-setting-link" onClick={() => toast('Password and security settings are a demo placeholder.')}><span>Password and security<small>Manage your sign-in details.</small></span><ArrowRight size={15} /></button><button className="profile-setting-link" onClick={() => toast('Shop category management is a demo placeholder.')}><span>Food categories<small>Bakery · Prepared food</small></span><ArrowRight size={15} /></button><button className="profile-setting-link" onClick={() => toast('Support is available at shops@LastBite.example.')}><span>Help and support<small>Get help with your shop.</small></span><ArrowRight size={15} /></button></section></div></>
+  async function changeShopPassword(event) {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const currentPassword = String(form.get('currentPassword') || '')
+    const newPassword = String(form.get('newPassword') || '')
+    if (newPassword !== form.get('confirmPassword')) return setPasswordError('Those passwords don’t match.')
+    setPasswordError('')
+    try {
+      await changePassword({ currentPassword, newPassword })
+      formElement.reset()
+      setPasswordOpen(false)
+      toast.success('Password changed.')
+    } catch (error) {
+      setPasswordError(error.message || 'Password could not be changed.')
+    }
+  }
+  async function updateShopPreference(values) {
+    try {
+      await savePreferences(values)
+    } catch (error) {
+      toast.error(error.message || 'Preference could not be saved.')
+    }
+  }
+  return <>
+    <div className="page-welcome"><div><span className="section-eyebrow">Your shop on LastBite</span><h1>Shop profile</h1><p>Help neighbors know what to expect at collection.</p></div><span className="status-tag">{user?.verificationStatus || 'PENDING'}</span></div>
+    <section className="shop-profile-card">
+      <div className="shop-profile-header"><span className="shop-logo-placeholder"><Store size={25} /></span><div><h2>{shopName}</h2><span><MapPin size={13} /> {address}</span></div><span className="status-tag">{user?.verificationStatus || 'PENDING'}</span>{!editing && <button className="button button--outline-dark button--small" onClick={() => setEditing(true)}>Edit profile</button>}</div>
+      {editing ? <form className="shop-profile-form" onSubmit={save}><label>Shop name<input value={shopName} onChange={(event) => setShopName(event.target.value)} required /></label><label>Shop address<input value={address} onChange={(event) => setAddress(event.target.value)} required /></label><label>Opening hours<input value={hours} onChange={(event) => setHours(event.target.value)} required /></label><label>Pickup instructions<textarea rows="3" value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label><div className="profile-form-actions"><button type="submit" className="button button--green">Save changes <Check size={15} /></button><button type="button" className="button button--outline-dark" onClick={() => setEditing(false)}>Cancel</button></div></form> : <div className="shop-profile-details"><div><span>Owner</span><strong>{user?.ownerName || user?.name}</strong></div><div><span>Email</span><strong>{user?.email}</strong></div><div><span>Phone</span><strong>{user?.phone || 'Not added'}</strong></div><div><span>Opening hours</span><strong>{hours}</strong></div><div className="profile-full-row"><span>Pickup instructions</span><strong>{instructions}</strong></div></div>}
+      {saved && <p className="success-inline"><Check size={15} /> Profile updates saved.</p>}
+    </section>
+    <div className="shop-profile-settings">
+      <section className="shop-panel"><h2>Notifications</h2>
+        <label className="profile-toggle"><span><strong>New reservation alerts</strong><small>When a shopper reserves a listing.</small></span><input type="checkbox" checked={preferences.newReservationAlerts ?? true} onChange={(event) => updateShopPreference({ newReservationAlerts: event.target.checked })} /></label>
+        <label className="profile-toggle"><span><strong>Pickup reminders</strong><small>Before the collection window starts.</small></span><input type="checkbox" checked={preferences.pickupReminders ?? true} onChange={(event) => updateShopPreference({ pickupReminders: event.target.checked })} /></label>
+        <label className="profile-toggle"><span><strong>Weekly impact summary</strong><small>Updates based on completed pickups.</small></span><input type="checkbox" checked={preferences.weeklyImpact ?? false} onChange={(event) => updateShopPreference({ weeklyImpact: event.target.checked })} /></label>
+      </section>
+      <section className="shop-panel"><h2>Account & support</h2><button className="profile-setting-link" onClick={() => setPasswordOpen(!passwordOpen)}><span>Password and security<small>Manage your sign-in details.</small></span><ArrowRight size={15} /></button>
+        {passwordOpen && <form className="form-stack" onSubmit={changeShopPassword}><label>Current password<input name="currentPassword" type="password" autoComplete="current-password" required /></label><label>New password<input name="newPassword" type="password" autoComplete="new-password" minLength={8} required /></label><label>Confirm new password<input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} required /></label>{passwordError && <p className="form-error" role="alert">{passwordError}</p>}<button className="button button--green" type="submit">Change password</button></form>}
+        <div className="profile-setting-link"><span>Food categories<small>{user?.foodCategories?.join(' · ') || 'Set by your shop profile'}</small></span></div>
+        <button className="profile-setting-link" onClick={() => toast('Support is not configured yet.')}><span>Help and support<small>Get help with your shop.</small></span><ArrowRight size={15} /></button>
+      </section>
+    </div>
+  </>
 }
 
 export function AdminPlaceholderPage() {

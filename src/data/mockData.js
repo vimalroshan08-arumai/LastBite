@@ -184,7 +184,7 @@ const BASE_LISTINGS = [
   },
 ]
 
-const RESERVED_SAMPLE_ORDERS = TAMIL_NADU_EXTRA_LISTINGS.slice(0, 20).map((listing, index) => ({
+const RESERVED_SAMPLE_ORDERS = TAMIL_NADU_EXTRA_LISTINGS.slice(0, 2).map((listing, index) => ({
   id: `LB-TN-${String(index + 1).padStart(3, '0')}`,
   listingId: listing.id,
   itemName: listing.name,

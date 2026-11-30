@@ -1,15 +1,17 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { AppProvider } from './state/AppContext.jsx'
 import { useApp } from './state/useApp.js'
 import {
   AccountTypePage,
+  ForgotPasswordPage,
   LandingPage,
   LegalPlaceholderPage,
   OnboardingPage,
   PublicBrowsePage,
   PublicListingDetailPage,
   RegisterPage,
+  ResetPasswordPage,
   SignInPage,
 } from './pages/PublicPages.jsx'
 import { WorkspaceGuard } from './components/Workspace.jsx'
@@ -48,8 +50,10 @@ function App() {
           <Route path="/legal/:document" element={<LegalPlaceholderPage />} />
           <Route path="/get-started" element={<AccountTypePage />} />
           <Route path="/sign-in" element={<SignInPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/register/:role" element={<RegisterPage />} />
-          <Route path="/onboarding/:role" element={<OnboardingPage />} />
+          <Route path="/onboarding/:role" element={<OnboardingGuard />} />
           <Route path="/shopper" element={<WorkspaceGuard role="shopper" />}>
             <Route index element={<ShopperHomePage />} />
             <Route path="browse" element={<BrowsePage />} />
@@ -73,17 +77,35 @@ function App() {
           <Route path="/admin" element={<AdminPlaceholderPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <ApiErrorBanner />
         <Toaster position="top-center" toastOptions={{ duration: 2800 }} />
       </AppProvider>
     </BrowserRouter>
   )
 }
 
+function ApiErrorBanner() {
+  const { apiError, ready } = useApp()
+  if (!ready || !apiError) return null
+  return <div className="api-error-banner" role="alert">LastBite could not load current service data: {apiError}</div>
+}
+
 function ReservationGuard() {
-  const { user } = useApp()
-  if (!user) return <Navigate to="/sign-in?role=shopper" replace />
+  const { user, ready } = useApp()
+  if (!ready) return <div className="chart-loading">Connecting to LastBite…</div>
+  if (!user) return <Navigate to="/sign-in?role=shopper" replace state={{ from: location.pathname }} />
   if (user.role !== 'shopper') return <Navigate to="/shop" replace />
   return <ReservationPage />
+}
+
+function OnboardingGuard() {
+  const { role } = useParams()
+  const { user, ready } = useApp()
+  const expectedRole = role === 'shop' ? 'shop' : 'shopper'
+  if (!ready) return <div className="chart-loading">Connecting to LastBite…</div>
+  if (!user) return <Navigate to={`/sign-in?role=${expectedRole}`} replace />
+  if (user.role !== expectedRole) return <Navigate to={user.role === 'shop' ? '/shop' : '/shopper'} replace />
+  return <OnboardingPage />
 }
 
 export default App

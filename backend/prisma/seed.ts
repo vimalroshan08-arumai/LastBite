@@ -1,0 +1,103 @@
+import { PrismaClient, ListingStatus, ShopVerificationStatus, UserRole } from '@prisma/client';
+import { hash } from 'bcryptjs';
+
+const prisma = new PrismaClient();
+
+async function main() {
+  if (process.env.NODE_ENV === 'production' || process.env.SEED_DEMO_DATA !== 'true') {
+    throw new Error('Demo seeding requires SEED_DEMO_DATA=true in a non-production environment.');
+  }
+
+  const passwordHash = await hash('LocalOnlyPass123!', 12);
+  const shopper = await prisma.user.upsert({
+    where: { email: 'demo-shopper@lastbite.local' },
+    create: {
+      email: 'demo-shopper@lastbite.local',
+      passwordHash,
+      role: UserRole.SHOPPER,
+      displayName: 'Demo Shopper',
+      shopperProfile: { create: { city: 'Coimbatore', district: 'Coimbatore' } },
+    },
+    update: {},
+  });
+  const shopUser = await prisma.user.upsert({
+    where: { email: 'demo-shop@lastbite.local' },
+    create: {
+      email: 'demo-shop@lastbite.local',
+      passwordHash,
+      role: UserRole.SHOP_OWNER,
+      displayName: 'LastBite Demo Bakery',
+      phone: '+910000000000',
+      shop: {
+        create: {
+          name: 'LastBite Demo Bakery',
+          ownerName: 'Demo Owner',
+          phone: '+910000000000',
+          address: 'RS Puram, Coimbatore',
+          city: 'Coimbatore',
+          district: 'Coimbatore',
+          category: 'Bakery',
+          verificationStatus: ShopVerificationStatus.VERIFIED,
+          profile: { create: { foodCategories: ['Bakery'] } },
+        },
+      },
+    },
+    update: {},
+  });
+  const shop = await prisma.shop.findUniqueOrThrow({ where: { userId: shopUser.id } });
+  const category = await prisma.listingCategory.upsert({
+    where: { name: 'Bakery' },
+    create: { name: 'Bakery' },
+    update: {},
+  });
+  const existing = await prisma.foodListing.findFirst({
+    where: { shopId: shop.id, name: 'Local bread rescue box', deletedAt: null },
+  });
+
+  if (!existing) {
+    const now = new Date();
+    const pickupStartAt = new Date(now.getTime() + 60 * 60_000);
+    const pickupEndAt = new Date(now.getTime() + 3 * 60 * 60_000);
+    const expiresAt = new Date(now.getTime() + 12 * 60 * 60_000);
+    const listing = await prisma.foodListing.create({
+      data: {
+        shopId: shop.id,
+        categoryId: category.id,
+        name: 'Local bread rescue box',
+        description: 'A mixed box of fresh bakery items from today.',
+        originalPrice: 300,
+        discountedPrice: 150,
+        availableQuantity: 8,
+        expiresAt,
+        pickupDate: pickupStartAt,
+        pickupStartAt,
+        pickupEndAt,
+        ingredients: 'Wheat flour, yeast, salt',
+        allergens: 'Contains wheat',
+        storageInstructions: 'Store in a cool, dry place.',
+        collectionInstructions: 'Ask for the LastBite order at the counter.',
+        estimatedWeightKg: 0.8,
+        status: ListingStatus.ACTIVE,
+      },
+    });
+    await prisma.pickupSlot.create({
+      data: {
+        shopId: shop.id,
+        listingId: listing.id,
+        startsAt: pickupStartAt,
+        endsAt: pickupEndAt,
+        capacity: 8,
+      },
+    });
+  }
+
+  console.log(`Seeded local shopper: ${shopper.email}`);
+  console.log(`Seeded local shop: ${shopUser.email}`);
+}
+
+main()
+  .catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => prisma.$disconnect());

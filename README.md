@@ -1,117 +1,108 @@
 # LastBite
 
-LastBite is a local food-rescue marketplace prototype. Neighborhood shops list surplus food near its expiry time; shoppers reserve discounted items and collect them during a pickup window.
+LastBite is a food-rescue marketplace: shops publish surplus food and shoppers reserve items for collection at a shop pickup window. The React/Vite frontend talks to a NestJS API backed by PostgreSQL, Redis/BullMQ, and S3-compatible object storage.
 
-## Demo status
+## Local development
 
-This repository contains a frontend prototype only. Authentication, listings, reservations, preferences, and shop actions use browser-local demo state. No credentials are sent to a server or saved with account profiles. There is no live payment, map, shop verification, notification service, or backend. All shops, listings, reservations, prices, and impact figures are sample data; CO2e values are illustrative and not scientifically verified.
+### Docker Compose (recommended)
 
-## Run locally
+Requires Docker Desktop with Compose and Node.js only if you also run commands on the host.
 
-Requires Node.js and pnpm.
-
-```sh
-pnpm install
-pnpm dev
+```powershell
+docker compose up --build
 ```
 
-Vite prints the local URL in the terminal.
+Open:
 
-The Google button opens a remembered local demo profile so the shopper flow can be tried without credentials. It does not connect to Google OAuth; production sign-in needs an OAuth client and backend.
+- Web app: http://localhost:5173
+- API docs: http://localhost:3000/docs
+- Liveness: http://localhost:3000/health
+- Readiness (PostgreSQL, Redis, and object storage): http://localhost:3000/ready
+- MinIO console: http://localhost:9001 (local-only credentials are in `docker-compose.yml`)
 
-```sh
-pnpm build    # Production build
-pnpm preview  # Preview production build
-pnpm lint     # Oxlint
-```
+Compose applies the Prisma migration and seeds two local accounts plus a verified demo shop/listing. Local credentials:
 
-## Route map
-
-| Area | Route | Purpose |
+| Account | Email | Password |
 | --- | --- | --- |
-| Public | `/` | Introduction, how it works, shopper/shop benefits |
-| Public | `/get-started` | Choose Shopper or Shop |
-| Public | `/sign-in` | Local demo sign-in and role selection |
-| Public | `/register/shopper`, `/register/shop` | Separate account forms |
-| Public | `/onboarding/shopper`, `/onboarding/shop` | Role-specific first-run setup |
-| Public | `/browse` | Browse sample surplus without signing in |
-| Public | `/listing/:listingId` | Listing details and collection information |
-| Shopper | `/shopper` | Nearby rescue shelf and sample impact summary |
-| Shopper | `/shopper/browse` | Filter and sort listings in the shopper workspace |
-| Shopper | `/shopper/listing/:listingId` | Listing details inside the workspace |
-| Shopper | `/shopper/reserve/:listingId` | Choose a pickup window and quantity |
-| Shopper | `/shopper/reservation-success` | Collection code and pickup summary |
-| Shopper | `/shopper/orders`, `/shopper/orders/:orderId` | Order list, details, cancel, and status timeline |
-| Shopper | `/shopper/favorites`, `/shopper/impact`, `/shopper/profile` | Saved food, sample impact, and preferences |
-| Shop | `/shop` | Shop dashboard and quick actions |
-| Shop | `/shop/listings`, `/shop/listings/new` | Listing management, editor, preview, and drafts |
-| Shop | `/shop/orders` | Search reservations and mark ready/collected |
-| Shop | `/shop/impact`, `/shop/profile` | Sample reporting and shop settings |
-| Planned | `/admin` | Admin tools placeholder; no admin actions are available |
-| Legal placeholder | `/legal/terms`, `/legal/privacy` | Prototype notices, not production legal documents |
+| Shopper | `demo-shopper@lastbite.local` | `LocalOnlyPass123!` |
+| Shop | `demo-shop@lastbite.local` | `LocalOnlyPass123!` |
 
-Routes under `/shopper` and `/shop` are role-protected. Reserving from public browse redirects to shopper sign-in.
+These are disposable development-only credentials. Never reuse them outside local development. Compose uses local-only secrets and does not deploy cloud resources.
 
-## User flows
+Stop with `Ctrl+C`; `docker compose down` stops containers but preserves named volumes. To remove local database, Redis, and object-storage data, run `docker compose down --volumes` only when you intend to delete that development data.
 
-- Public visitor: introduction → explore nearby food or choose an account type → register/sign in → role onboarding.
-- Shopper: browse/search/filter → inspect price, allergens, expiry, and pickup → select quantity and window → reserve → show collection code → manage orders and sample impact.
-- Shop: register/onboard → create or draft listing → manage active/paused/sold-out listings → mark reservation ready → confirm collection → review sample impact and shop settings.
+### Run services on the host
 
-## Component and folder map
+1. Start PostgreSQL, Redis, and an S3-compatible bucket (or use Compose for those dependencies).
+2. Copy `backend/.env.example` to `backend/.env` and set unique local secrets.
+3. Install and start the API:
+
+   ```powershell
+   cd backend
+   npm ci
+   npx prisma generate
+   npx prisma migrate deploy
+   $env:SEED_DEMO_DATA="true"
+   npm run prisma:seed
+   npm run start:dev
+   ```
+
+4. In a separate terminal, install and start the web app:
+
+   ```powershell
+   pnpm install --frozen-lockfile
+   pnpm dev
+   ```
+
+Set `VITE_API_BASE_URL` in the frontend environment if the API is not at `http://localhost:3000/api/v1`. `SEED_DEMO_DATA=true` is required for the local seed and the seed script refuses to run when `NODE_ENV=production`.
+
+## Validation
+
+```powershell
+# Frontend (repository root)
+pnpm lint
+pnpm build
+
+# Backend
+cd backend
+npm test
+npm run build
+$env:DATABASE_URL="postgresql://lastbite:lastbite@localhost:5432/lastbite"
+npx prisma validate
+```
+
+`npm audit` currently reports advisories in Prisma 6's configuration dependency tree (`deepmerge-ts` and `effect`). The available automated fix upgrades Prisma to v7, a breaking ORM/runtime change; do not apply `npm audit fix --force` without a planned Prisma 7 migration.
+
+## API and implementation
+
+- API prefix: `/api/v1`; OpenAPI UI: `/docs`.
+- Success envelope: `{ "success": true, "message": "...", "data": ... }`.
+- Errors use a consistent error envelope with a request ID. DTO validation rejects unknown fields.
+- Access JWTs are held in frontend memory. Rotating refresh tokens are stored hashed server-side and sent using an HttpOnly cookie.
+- PostgreSQL/Prisma is the source of truth for users, listings, favorites, reservations, notifications, and estimated impact.
+- Redis/BullMQ handles reservation expiry, listing expiry, reminders, and image cleanup.
+- Reservation stock changes are transactionally locked; collection codes are verified using hashes and only exposed to the shopper.
+- Images use signed S3-compatible uploads. Local Compose configures MinIO; production should use an IAM task role and a private bucket/CDN.
+- Public listing search supports category, district, price, coordinates/radius, expiry window, and ordering. The client requests location only after a shopper explicitly chooses “Use my current location”.
+- Shop accounts start pending verification and cannot publish until verified.
+
+See [API notes](./docs/api.md), [operations and deployment notes](./docs/operations.md), and the [AWS reference](./infra/aws/README.md).
+
+## Deliberate provider and product boundaries
+
+- Google token exchange requires `GOOGLE_CLIENT_ID`; without it, Google sign-in is unavailable and email/password remains usable.
+- Email delivery, push delivery, payment processing, and shop verification decisions need real providers/operations; no production provider credentials are included.
+- Impact figures are estimates derived from configured factors, not verified environmental claims.
+- Admin APIs exist, but the frontend admin area remains a placeholder.
+- No AWS resources are provisioned by this repository. CI validates code; production release/deployment requires the organization's AWS account, secrets, domain, and approval process.
+
+## Project map
 
 ```text
-src/
-	components/
-		Brand.jsx             Shared wordmark
-		ListingCard.jsx       Food listing card and save action
-		Workspace.jsx         Role guard, desktop sidebar, mobile navigation
-	data/
-		mockData.js           Sample shops, food listings, orders, impact
-	pages/
-		PublicPages.jsx       Landing, account choice, auth, onboarding, legal
-		ShopperPages.jsx      Browse, details, reservation, orders, impact, profile
-		ShopPages.jsx         Dashboard, listings, editor, orders, impact, profile
-	state/
-		AppContext.jsx        Local app state and persistence
-		appContext.js         Context definition
-		useApp.js             Shared state hook
-	utils/
-		currency.js           en-IN rupee formatting
-	App.css                 Components, pages, responsive rules
-	index.css               Design tokens and global styles
-	main.jsx                React entry point
+src/                         React/Vite app and API-backed workspace screens
+backend/src/                 NestJS modules, guards, services, and API
+backend/prisma/              PostgreSQL schema, migrations, and local seed
+docker-compose.yml           PostgreSQL, Redis, MinIO, API, and web
+infra/aws/                   AWS deployment reference and Terraform starter
+docs/                        API and operations notes
 ```
-
-## Currency and location
-
-Listings, order totals, savings, shop revenue, and CSV reports use Indian rupees (INR) with Indian number formatting. Sample listings cover Coimbatore, Chennai, Madurai, Tirunelveli, Salem, and Thanjavur. The district picker scopes nearby results; “All Tamil Nadu” shows the full sample set. District distances are illustrative, not live routing data.
-
-## Design system
-
-See [DESIGN.md](DESIGN.md) for the token palette, typography, component patterns, and responsive behavior. The interface uses leaf-green navigation/actions, white working surfaces, warm cream grounding, charcoal text, lime selection, and amber time-sensitive states. Food photography is sourced from Unsplash; marketplace content and all metrics are synthetic.
-
-## Responsive behavior
-
-- Public navigation collapses to a menu on narrow screens; landing sections stack and food photography remains a primary visual.
-- Shopper/shop workspaces use a fixed desktop sidebar and switch to a thumb-reachable bottom bar plus slide-in navigation on mobile.
-- Listing grids reduce columns by viewport; filters move from a desktop sidebar to a mobile drawer; listing editor and impact panels stack.
-- Keyboard focus, labeled controls, semantic headings, visible status labels, and reduced-motion handling are included.
-
-## Implementation checklist
-
-- [x] Public introduction, how-it-works, shopper/shop benefits, footer links, and mobile menu
-- [x] Shopper/shop account choice, sign-in, registration validation, and role onboarding
-- [x] Shopper browse, filters, sorting, grid/list view, details, favorites, reservation, and collection code
-- [x] Shopper orders, order details, sample impact chart, and profile preferences
-- [x] Shop dashboard, listing create/edit/draft/pause/delete, reservation management, sample impact, and profile
-- [x] Role-aware navigation, browser-local state, empty states, confirmation prompts, and toast feedback
-- [x] Planned admin placeholder and legal placeholders clearly labeled
-- [ ] Production services: backend, real authentication, payments, maps, notifications, verification, verified environmental calculations, and legal documents
-
-## Sample accounts
-
-The demo sign-in accepts a valid email address and a password of at least six characters, then opens the selected role. Registration stores only profile fields locally; password values are not persisted.
-
-No backend configuration or secrets are required for local development.
-

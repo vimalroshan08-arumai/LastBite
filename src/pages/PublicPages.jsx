@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, Check, Eye, EyeOff, Leaf, MapPin, Menu, ShoppingBag, Store, X } from 'lucide-react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Brand } from '../components/Brand.jsx'
 import { useApp } from '../state/useApp.js'
-import { CATEGORIES, DEFAULT_CITY, DEFAULT_SHOP, TAMIL_NADU_DISTRICTS } from '../data/mockData.js'
+import { CATEGORIES, DEFAULT_CITY, TAMIL_NADU_DISTRICTS } from '../data/mockData.js'
 import { BrowsePage, ListingDetailPage } from './ShopperPages.jsx'
+import { GOOGLE_CLIENT_ID, loadGoogleIdentityServices } from '../utils/googleOAuth.js'
 
 const heroImage = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=2200&q=88'
 
@@ -101,52 +102,86 @@ export function AccountTypePage() {
 }
 
 export function SignInPage() {
-  const { setUser } = useApp()
+  const { login, googleLogin } = useApp()
   const navigate = useNavigate()
+  const location = useLocation()
   const [params] = useSearchParams()
+  const googleButtonRef = useRef(null)
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState('')
   const [role, setRole] = useState(params.get('role') === 'shop' ? 'shop' : 'shopper')
 
-  function submit(event) {
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || !googleButtonRef.current) return
+
+    let cancelled = false
+    loadGoogleIdentityServices().then(() => {
+      if (cancelled || !googleButtonRef.current) return
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: ({ credential }) => {
+          if (!credential) {
+            toast.error('Google did not return a usable credential.')
+            setGoogleLoading(false)
+            return
+          }
+          setGoogleLoading(true)
+          googleLogin(credential)
+            .then(() => {
+              toast.success('Signed in with Google.')
+              const next = location.state?.from
+              navigate(typeof next === 'string' && next.startsWith('/') ? next : role === 'shop' ? '/shop' : '/shopper')
+            })
+            .catch((error) => {
+              toast.error(error.message || 'Google sign-in is unavailable.')
+            })
+            .finally(() => setGoogleLoading(false))
+        },
+      })
+      googleButtonRef.current.replaceChildren()
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        type: 'standard',
+        theme: 'outline',
+        size: 'large',
+        text: 'continue_with',
+        shape: 'pill',
+        width: Math.max(280, Math.min(360, googleButtonRef.current.clientWidth || 360)),
+      })
+    }).catch(() => {
+      if (!cancelled) toast.error('Google sign-in could not load.')
+    })
+
+    return () => { cancelled = true }
+  }, [googleLogin, navigate, role])
+
+  async function submit(event) {
     event.preventDefault()
     setError('')
     const form = new FormData(event.currentTarget)
     const email = String(form.get('email') || '').trim()
     const password = String(form.get('password') || '')
-    if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 6) return setError('Invalid email or password. Use a valid email and at least 6 password characters.')
+    if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 8) return setError('Invalid email or password. Use a valid email and at least 8 password characters.')
     const remember = form.get('remember') === 'on'
     setLoading(true)
-    window.setTimeout(() => {
-      const saved = JSON.parse(localStorage.getItem('lastbite-accounts') || '[]')
-      const account = saved.find((item) => item.email.toLowerCase() === email.toLowerCase() && item.role === role)
-      setUser(account ? { ...account, signedIn: true, remember } : { name: role === 'shop' ? DEFAULT_SHOP : 'Ananya Rao', email, role, city: DEFAULT_CITY, demo: true, remember })
+    try {
+      await login({ email, password, remember, role })
+      toast.success('Welcome back.')
+      const next = location.state?.from
+      navigate(typeof next === 'string' && next.startsWith('/') ? next : role === 'shop' ? '/shop' : '/shopper')
+    } catch (requestError) {
+      setError(requestError.message || 'Sign-in failed. Please try again.')
+    } finally {
       setLoading(false)
-      toast.success('You’re signed in for this demo.')
-      navigate(role === 'shop' ? '/shop' : '/shopper')
-    }, 500)
+    }
   }
 
-  function continueWithGoogle() {
-    setGoogleLoading(true)
-    window.setTimeout(() => {
-      setUser({
-        name: role === 'shop' ? DEFAULT_SHOP : 'Ananya Rao',
-        email: role === 'shop' ? 'shop.demo@example.test' : 'ananya.demo@example.test',
-        role,
-        city: DEFAULT_CITY,
-        demo: true,
-        remember: true,
-      })
-      setGoogleLoading(false)
-      toast.success('Demo Google profile connected. Real Google OAuth is not configured.')
-      navigate(role === 'shop' ? '/shop' : '/shopper')
-    }, 350)
+  async function continueWithGoogle() {
+    toast.error('Google sign-in is not configured. Sign in with your email and password.')
   }
 
-  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button></div><form className="form-stack" onSubmit={submit} noValidate><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 6 characters" required minLength={6} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><button className="link-button" type="button" onClick={() => toast('Password reset is a demo placeholder.')}>Forgot password?</button></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading || googleLoading}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form><button className="button button--google button--full" type="button" onClick={continueWithGoogle} disabled={loading || googleLoading}><span className="google-g">G</span> {googleLoading ? 'Connecting demo profile…' : 'Continue with Google'}</button><p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
+  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button></div><form className="form-stack" onSubmit={submit} noValidate><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 8 characters" required minLength={8} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><Link className="link-button" to="/forgot-password">Forgot password?</Link></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading || googleLoading}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form>{GOOGLE_CLIENT_ID ? <div className="google-oauth-button" ref={googleButtonRef} aria-label="Continue with Google" /> : <button className="button button--google button--full" type="button" onClick={continueWithGoogle} disabled={loading || googleLoading}><span className="google-g">G</span> {googleLoading ? 'Connecting…' : 'Continue with Google'}</button>}<p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
 }
 
 export function RegisterPage() {
@@ -154,10 +189,11 @@ export function RegisterPage() {
   const isShop = role === 'shop'
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
-  const { setUser } = useApp()
+  const { register } = useApp()
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     setError('')
     if (!event.currentTarget.reportValidity()) return
@@ -165,24 +201,83 @@ export function RegisterPage() {
     if (!/^\S+@\S+\.\S+$/.test(data.email)) return setError('Enter a valid email address.')
     if (data.password !== data.confirmPassword) return setError('Those passwords don’t match yet.')
     if (!data.terms) return setError('Please accept the terms to continue.')
-    const accounts = JSON.parse(localStorage.getItem('lastbite-accounts') || '[]')
-    const profile = { ...data }
-    delete profile.password
-    delete profile.confirmPassword
-    delete profile.terms
-    const account = { ...profile, name: isShop ? data.shopName : data.fullName, role, city: data.city || DEFAULT_CITY }
-    localStorage.setItem('lastbite-accounts', JSON.stringify([...accounts.filter((item) => item.email !== account.email), account]))
-    setUser({ ...account, signedIn: true, remember: true })
-    navigate(`/onboarding/${role}`)
+    setLoading(true)
+    try {
+      await register({ ...data, role })
+      navigate(`/onboarding/${role}`)
+    } catch (requestError) {
+      setError(requestError.message || 'Account creation failed. Please try again.')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  return <AuthFrame title={isShop ? 'Open your shop.' : 'Join the good find.'} subtitle={isShop ? 'Set up your shop account to start sharing surplus.' : 'Create an account and find something good nearby.'} wide><form className="form-stack register-form" onSubmit={submit} noValidate><div className="form-grid">{isShop && <label>Shop name<input name="shopName" required placeholder="Your shop name" autoComplete="organization" /></label>}<label>{isShop ? 'Owner name' : 'Full name'}<input name={isShop ? 'ownerName' : 'fullName'} required autoComplete="name" placeholder="Your name" /></label><label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label><label>Phone number<input name="phone" type="tel" required autoComplete="tel" placeholder="(555) 000-0000" /></label>{isShop ? <><label>Shop address<input name="address" required autoComplete="street-address" placeholder="Street and neighborhood" /></label><DistrictSelect label="City" name="city" /><label>Shop category<select name="category" required defaultValue=""><option value="" disabled>Choose a category</option><option>Bakery</option><option>Grocery</option><option>Cafe</option><option>Restaurant</option><option>Farm shop</option><option>Other</option></select></label></> : <DistrictSelect label="City or district" name="city" />}<label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><label>Confirm password<input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" placeholder="Enter it again" /></label></div>{isShop && <p className="notice-line"><Store size={16} /> Shop accounts are reviewed before public listings go live. Verification is simulated in this demo.</p>}<label className="check-label terms-check"><input type="checkbox" name="terms" /> I agree to the <Link to="/legal/terms">Terms</Link> and <Link to="/legal/privacy">Privacy Policy</Link>.</label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit">Create {isShop ? 'shop ' : ''}account <ArrowRight size={16} /></button></form><p className="auth-switch">Already have an account? <Link to={`/sign-in?role=${role}`}>Sign in</Link></p></AuthFrame>
+  return <AuthFrame title={isShop ? 'Open your shop.' : 'Join the good find.'} subtitle={isShop ? 'Set up your shop account to start sharing surplus.' : 'Create an account and find something good nearby.'} wide><form className="form-stack register-form" onSubmit={submit} noValidate><div className="form-grid">{isShop && <label>Shop name<input name="shopName" required placeholder="Your shop name" autoComplete="organization" /></label>}<label>{isShop ? 'Owner name' : 'Full name'}<input name={isShop ? 'ownerName' : 'fullName'} required autoComplete="name" placeholder="Your name" /></label><label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label><label>Phone number<input name="phone" type="tel" required autoComplete="tel" placeholder="(555) 000-0000" /></label>{isShop ? <><label>Shop address<input name="address" required autoComplete="street-address" placeholder="Street and neighborhood" /></label><DistrictSelect label="City" name="city" /><label>Shop category<select name="category" required defaultValue=""><option value="" disabled>Choose a category</option><option>Bakery</option><option>Grocery</option><option>Cafe</option><option>Restaurant</option><option>Farm shop</option><option>Other</option></select></label></> : <DistrictSelect label="City or district" name="city" />}<label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><label>Confirm password<input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" placeholder="Enter it again" /></label></div>{isShop && <p className="notice-line"><Store size={16} /> Shop accounts begin pending verification. A verified shop can publish public listings.</p>}<label className="check-label terms-check"><input type="checkbox" name="terms" /> I agree to the <Link to="/legal/terms">Terms</Link> and <Link to="/legal/privacy">Privacy Policy</Link>.</label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading}>{loading ? 'Creating account…' : `Create ${isShop ? 'shop ' : ''}account`} {!loading && <ArrowRight size={16} />}</button></form><p className="auth-switch">Already have an account? <Link to={`/sign-in?role=${role}`}>Sign in</Link></p></AuthFrame>
+}
+
+export function ForgotPasswordPage() {
+  const { forgotPassword } = useApp()
+  const [email, setEmail] = useState('')
+  const [message, setMessage] = useState('')
+  const [resetToken, setResetToken] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+    setMessage('')
+    setResetToken('')
+    setLoading(true)
+    try {
+      const result = await forgotPassword({ email })
+      setMessage(result.message)
+      setResetToken(result.developmentResetToken || '')
+    } catch (requestError) {
+      setError(requestError.message || 'Password reset could not be started.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return <AuthFrame title="Reset your password." subtitle="We’ll send a secure link if that email has an account."><form className="form-stack" onSubmit={submit}><label>Email address<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>{message && <p className="success-inline" role="status">{message}</p>}{resetToken && <Link className="text-link" to={`/reset-password?token=${encodeURIComponent(resetToken)}`}>Continue to reset password</Link>}{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" disabled={loading}>{loading ? 'Sending…' : 'Send reset link'} <ArrowRight size={16} /></button><Link className="auth-switch" to="/sign-in">Back to sign in</Link></form></AuthFrame>
+}
+
+export function ResetPasswordPage() {
+  const { resetPassword } = useApp()
+  const [params] = useSearchParams()
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const navigate = useNavigate()
+
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+    if (password !== confirmPassword) {
+      setError('Those passwords don’t match yet.')
+      return
+    }
+    setLoading(true)
+    try {
+      await resetPassword({ token: params.get('token') || '', password })
+      toast.success('Password updated. Sign in with your new password.')
+      navigate('/sign-in')
+    } catch (requestError) {
+      setError(requestError.message || 'This password reset link is invalid or expired.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return <AuthFrame title="Choose a new password." subtitle="Use at least eight characters."><form className="form-stack" onSubmit={submit}><label>New password<input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} /></label><label>Confirm password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required minLength={8} /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" disabled={loading || !params.get('token')}>{loading ? 'Updating…' : 'Update password'} <ArrowRight size={16} /></button></form></AuthFrame>
 }
 
 export function OnboardingPage() {
   const { role = 'shopper' } = useParams()
   const isShop = role === 'shop'
-  const { setUser, setPreferences, user } = useApp()
+  const { saveShopperProfile, savePreferences, user } = useApp()
   const navigate = useNavigate()
   const [categories, setCategories] = useState(['Bakery', 'Produce'])
   const [distance, setDistance] = useState('3')
@@ -193,12 +288,32 @@ export function OnboardingPage() {
   const [pickup, setPickup] = useState('Please ask for your LastBite order at the counter.')
   const categoryChoices = CATEGORIES.filter((category) => category !== 'All food')
 
-  function finish() {
-    const nextUser = { ...(user || { role, name: isShop ? 'Your shop' : 'Friend' }), role, city: isShop ? user?.city || city : city, onboardingComplete: true }
-    setUser(nextUser)
-    setPreferences((current) => ({ ...current, categories, distance, notify, pickup, openingHours, pickupDuration }))
-    toast.success('Your demo account is ready.')
-    navigate(isShop ? '/shop' : '/shopper')
+  const [saving, setSaving] = useState(false)
+
+  async function finish() {
+    setSaving(true)
+    try {
+      if (isShop) {
+        await savePreferences({
+          openingHours: { daily: openingHours, pickupDuration },
+          pickupInstructions: pickup,
+        })
+      } else {
+        await saveShopperProfile({
+          city,
+          district: city,
+          maximumDistanceKm: Number(distance),
+          foodPreferences: categories,
+          notificationPreferences: { nearbyFood: notify },
+        })
+      }
+      toast.success('Your LastBite account is ready.')
+      navigate(isShop ? '/shop' : '/shopper')
+    } catch (error) {
+      toast.error(error.message || 'Could not save your setup.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -220,7 +335,7 @@ export function OnboardingPage() {
           <label className="check-label notification-check"><input type="checkbox" checked={notify} onChange={(event) => setNotify(event.target.checked)} /> Let me know when new surplus is nearby</label>
         </div>
       )}
-      <div className="onboarding-actions"><button className="button button--green" onClick={finish}>Finish setup <ArrowRight size={16} /></button><button className="link-button" onClick={finish}>Skip for now</button></div>
+      <div className="onboarding-actions"><button className="button button--green" onClick={finish} disabled={saving}>{saving ? 'Saving…' : 'Finish setup'} {!saving && <ArrowRight size={16} />}</button><button className="link-button" onClick={finish} disabled={saving}>Skip for now</button></div>
     </AuthFrame>
   )
 }
@@ -240,7 +355,7 @@ export function PublicListingDetailPage() {
 export function LegalPlaceholderPage() {
   const { document } = useParams()
   const isPrivacy = document === 'privacy'
-  return <div className="public-page"><PublicNav /><main className="legal-placeholder"><span className="section-eyebrow">LastBite · Demo</span><h1>{isPrivacy ? 'Privacy notice' : 'Terms of use'}</h1><p>This prototype does not collect or transmit account information. Sign-in, reservations, and preferences are stored only in this browser for demonstration. Production terms and privacy details will be added before launch.</p><Link className="button button--green" to="/get-started">Get started <ArrowRight size={16} /></Link></main><PublicFooter /></div>
+  return <div className="public-page"><PublicNav /><main className="legal-placeholder"><span className="section-eyebrow">LastBite · Preview</span><h1>{isPrivacy ? 'Privacy notice' : 'Terms of use'}</h1><p>LastBite stores account and marketplace records on its service. Production legal terms and privacy details must be reviewed and published before launch.</p><Link className="button button--green" to="/get-started">Get started <ArrowRight size={16} /></Link></main><PublicFooter /></div>
 }
 
 function DistrictSelect({ label, name, value, onChange, defaultValue = DEFAULT_CITY, required = true }) {

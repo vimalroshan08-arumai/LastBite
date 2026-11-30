@@ -1,0 +1,376 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SHOPPER
+  SHOP_OWNER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum ShopVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum ListingStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  SOLD_OUT
+  EXPIRED
+  ARCHIVED
+}
+
+enum ReservationStatus {
+  RESERVED
+  READY_FOR_PICKUP
+  COLLECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum NotificationType {
+  RESERVATION_CONFIRMED
+  RESERVATION_CANCELLED
+  RESERVATION_EXPIRED
+  PICKUP_REMINDER
+  LISTING_STATUS
+  SHOP_VERIFICATION
+  ORDER_STATUS
+  SYSTEM
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  email              String                  @unique @db.VarChar(320)
+  passwordHash       String                  @db.VarChar(255)
+  role               UserRole
+  status             AccountStatus           @default(ACTIVE)
+  displayName        String                  @db.VarChar(120)
+  phone              String?                 @db.VarChar(32)
+  imageUrl           String?
+  emailVerifiedAt    DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  shopperProfile     ShopperProfile?
+  shop               Shop?
+  refreshTokens      RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  favorites          Favorite[]
+  reservations       Reservation[]           @relation("ShopperReservations")
+  notifications      Notification[]
+  reports            Report[]
+  auditLogs          AuditLog[]               @relation("AuditActor")
+  impactRecords      ImpactRecord[]            @relation("ImpactOwner")
+
+  @@index([role, status])
+  @@index([createdAt])
+}
+
+model ShopperProfile {
+  userId                 String   @id @db.Uuid
+  city                   String   @default("Coimbatore") @db.VarChar(100)
+  district               String?  @db.VarChar(100)
+  latitude               Float?
+  longitude              Float?
+  foodPreferences        String[] @default([])
+  maximumDistanceKm      Int      @default(10)
+  notificationPreferences Json     @default("{}")
+  pickupPreferences      Json     @default("{}")
+  language               String   @default("en")
+  privacySettings        Json     @default("{}")
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([city, district])
+}
+
+model Shop {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  userId               String                 @unique @db.Uuid
+  name                 String                 @db.VarChar(160)
+  ownerName            String                 @db.VarChar(120)
+  phone                String                 @db.VarChar(32)
+  address              String                 @db.VarChar(300)
+  city                 String                 @db.VarChar(100)
+  district             String?                @db.VarChar(100)
+  category             String                 @db.VarChar(80)
+  verificationStatus   ShopVerificationStatus @default(PENDING)
+  latitude             Float?
+  longitude            Float?
+  deletedAt            DateTime?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+  user                 User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  profile              ShopProfile?
+  listings             FoodListing[]
+  pickupSlots          PickupSlot[]
+  reservations         Reservation[]
+  impactRecords        ImpactRecord[]         @relation("ShopImpact")
+
+  @@index([verificationStatus, city, district])
+  @@index([latitude, longitude])
+}
+
+model ShopProfile {
+  shopId                   String   @id @db.Uuid
+  logoUrl                  String?
+  openingHours             Json     @default("{}")
+  pickupInstructions       String   @default("Ask for your LastBite reservation at the counter.")
+  foodCategories           String[] @default([])
+  verificationInformation Json     @default("{}")
+  notificationPreferences Json     @default("{}")
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  shop                     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+}
+
+model ListingCategory {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String        @unique @db.VarChar(80)
+  createdAt DateTime      @default(now())
+  listings  FoodListing[]
+}
+
+model FoodListing {
+  id                    String          @id @default(uuid()) @db.Uuid
+  shopId                String          @db.Uuid
+  categoryId            String          @db.Uuid
+  name                  String          @db.VarChar(120)
+  description           String          @db.VarChar(1000)
+  originalPrice         Decimal         @db.Decimal(10, 2)
+  discountedPrice       Decimal         @db.Decimal(10, 2)
+  availableQuantity     Int
+  reservedQuantity      Int             @default(0)
+  expiresAt             DateTime
+  pickupDate            DateTime
+  pickupStartAt         DateTime
+  pickupEndAt           DateTime
+  ingredients           String          @default("") @db.VarChar(1000)
+  allergens             String          @default("") @db.VarChar(1000)
+  storageInstructions   String          @default("") @db.VarChar(500)
+  collectionInstructions String         @default("") @db.VarChar(500)
+  estimatedWeightKg     Decimal         @default(1.0) @db.Decimal(8, 3)
+  status                ListingStatus  @default(DRAFT)
+  deletedAt             DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  shop                  Shop            @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  category              ListingCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images                ListingImage[]
+  favorites             Favorite[]
+  reservationItems      ReservationItem[]
+  pickupSlots           PickupSlot[]
+  reports               Report[]
+
+  @@index([status, expiresAt, pickupDate])
+  @@index([categoryId, status, discountedPrice])
+  @@index([shopId, status, createdAt])
+  @@index([createdAt])
+}
+
+model ListingImage {
+  id          String      @id @default(uuid()) @db.Uuid
+  listingId   String      @db.Uuid
+  storageKey  String      @unique @db.VarChar(500)
+  publicUrl   String      @db.VarChar(1000)
+  contentType String      @db.VarChar(100)
+  sizeBytes   Int
+  sortOrder   Int         @default(0)
+  createdAt   DateTime    @default(now())
+  listing     FoodListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId, sortOrder])
+}
+
+model Favorite {
+  userId    String      @db.Uuid
+  listingId String      @db.Uuid
+  createdAt DateTime    @default(now())
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing   FoodListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@id([userId, listingId])
+  @@index([listingId])
+}
+
+model PickupSlot {
+  id            String        @id @default(uuid()) @db.Uuid
+  shopId        String        @db.Uuid
+  listingId     String        @db.Uuid
+  startsAt      DateTime
+  endsAt        DateTime
+  capacity      Int
+  reservedCount Int           @default(0)
+  active        Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  shop          Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  listing       FoodListing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  reservations  Reservation[]
+
+  @@index([listingId, startsAt, active])
+  @@index([shopId, startsAt, active])
+}
+
+model Reservation {
+  id                    String            @id @default(uuid()) @db.Uuid
+  publicId              String            @unique @default(cuid()) @db.VarChar(32)
+  shopperId             String            @db.Uuid
+  shopId                String            @db.Uuid
+  pickupSlotId          String?           @db.Uuid
+  status                ReservationStatus @default(RESERVED)
+  collectionCodeHash    String            @unique @db.VarChar(128)
+  collectionCodeEncrypted String?          @db.VarChar(512)
+  codeLast4             String            @db.VarChar(4)
+  expiresAt             DateTime
+  totalPrice            Decimal           @db.Decimal(12, 2)
+  totalSavings          Decimal           @db.Decimal(12, 2)
+  collectedAt           DateTime?
+  readyAt               DateTime?
+  cancelledAt           DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  shopper               User              @relation("ShopperReservations", fields: [shopperId], references: [id], onDelete: Restrict)
+  shop                  Shop              @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  pickupSlot            PickupSlot?       @relation(fields: [pickupSlotId], references: [id], onDelete: SetNull)
+  items                 ReservationItem[]
+  impactRecord          ImpactRecord?
+  reports               Report[]
+
+  @@index([shopperId, status, createdAt])
+  @@index([shopId, status, createdAt])
+  @@index([status, expiresAt])
+}
+
+model ReservationItem {
+  id                String      @id @default(uuid()) @db.Uuid
+  reservationId     String      @db.Uuid
+  listingId         String      @db.Uuid
+  listingName       String      @db.VarChar(120)
+  quantity          Int
+  originalUnitPrice Decimal     @db.Decimal(10, 2)
+  discountedUnitPrice Decimal   @db.Decimal(10, 2)
+  estimatedWeightKg Decimal     @db.Decimal(8, 3)
+  reservation       Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  listing           FoodListing @relation(fields: [listingId], references: [id], onDelete: Restrict)
+
+  @@index([listingId, reservationId])
+}
+
+model ImpactRecord {
+  id                   String      @id @default(uuid()) @db.Uuid
+  reservationId        String      @unique @db.Uuid
+  userId               String      @db.Uuid
+  shopId               String      @db.Uuid
+  foodWeightKg         Decimal     @db.Decimal(10, 3)
+  moneySaved           Decimal     @db.Decimal(12, 2)
+  co2eAvoidedKg        Decimal     @db.Decimal(10, 3)
+  co2eFactorKgPerKg    Decimal     @db.Decimal(8, 4)
+  createdAt            DateTime    @default(now())
+  reservation          Reservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  user                 User        @relation("ImpactOwner", fields: [userId], references: [id], onDelete: Restrict)
+  shop                 Shop        @relation("ShopImpact", fields: [shopId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([shopId, createdAt])
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String           @db.VarChar(160)
+  message   String           @db.VarChar(500)
+  data      Json             @default("{}")
+  idempotencyKey String?     @unique @db.VarChar(160)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique @db.VarChar(128)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  familyId   String    @db.Uuid
+  tokenHash  String    @unique @db.VarChar(128)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?   @db.Uuid
+  userAgent  String?   @db.VarChar(500)
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([familyId])
+}
+
+model Report {
+  id          String       @id @default(uuid()) @db.Uuid
+  reporterId  String       @db.Uuid
+  listingId   String?      @db.Uuid
+  reservationId String?    @db.Uuid
+  reason      String       @db.VarChar(100)
+  description String       @default("") @db.VarChar(1000)
+  status      ReportStatus @default(OPEN)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  reporter    User         @relation(fields: [reporterId], references: [id], onDelete: Restrict)
+  listing     FoodListing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  reservation Reservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([reporterId, createdAt])
+  @@index([reservationId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String   @db.VarChar(100)
+  targetType String   @db.VarChar(100)
+  targetId   String?  @db.VarChar(100)
+  metadata   Json     @default("{}")
+  requestId  String?  @db.VarChar(100)
+  createdAt  DateTime @default(now())
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId, createdAt])
+}
