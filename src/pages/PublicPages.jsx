@@ -1,0 +1,226 @@
+import { useState } from 'react'
+import { ArrowDown, ArrowRight, ArrowUpRight, Check, Eye, EyeOff, Leaf, MapPin, Menu, ShoppingBag, Store, X } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import { Brand } from '../components/Brand.jsx'
+import { useApp } from '../state/useApp.js'
+import { CATEGORIES } from '../data/mockData.js'
+import { BrowsePage, ListingDetailPage } from './ShopperPages.jsx'
+
+const heroImage = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=2200&q=88'
+
+function PublicNav() {
+  const [open, setOpen] = useState(false)
+  return (
+    <header className="public-nav">
+      <div className="public-nav-inner">
+        <Brand />
+        <button className="icon-button mobile-menu-toggle" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)}>
+          {open ? <X size={20} /> : <Menu size={20} />}
+        </button>
+        <nav className={`public-links${open ? ' public-links--open' : ''}`} aria-label="Main navigation">
+          <a href="/#how-it-works" onClick={() => setOpen(false)}>How it works</a>
+          <a href="/#for-shops" onClick={() => setOpen(false)}>For shops</a>
+          <Link to="/browse" onClick={() => setOpen(false)}>Explore food</Link>
+          <Link className="nav-sign-in" to="/sign-in" onClick={() => setOpen(false)}>Sign in</Link>
+          <Link className="button button--green button--small" to="/get-started" onClick={() => setOpen(false)}>Get started <ArrowUpRight size={15} /></Link>
+        </nav>
+      </div>
+    </header>
+  )
+}
+
+function PublicFooter() {
+  return (
+    <footer className="public-footer">
+      <div className="footer-main">
+        <div className="footer-brand-block"><Brand inverse /><p>Good food, shared locally.<br />Less waste, one pickup at a time.</p></div>
+        <div className="footer-column"><strong>Explore</strong><a href="/#how-it-works">About</a><a href="/#how-it-works">How it works</a><a href="/#for-shops">For shops</a><Link to="/browse">Browse food</Link></div>
+        <div className="footer-column"><strong>Help</strong><a href="mailto:hello@lastbite.example">Contact</a><a href="mailto:help@lastbite.example">Help centre</a><Link to="/admin">Platform status</Link></div>
+        <div className="footer-column"><strong>Good to know</strong><Link to="/legal/terms">Terms</Link><Link to="/legal/privacy">Privacy</Link><a href="https://www.instagram.com/" target="_blank" rel="noreferrer">Instagram <ArrowUpRight size={13} /></a></div>
+      </div>
+      <div className="footer-bottom"><span>© 2026 LastBite. Demo marketplace.</span><span>Sample data only · Impact estimates are illustrative.</span><a href="https://unsplash.com" target="_blank" rel="noreferrer">Food photography via Unsplash</a></div>
+    </footer>
+  )
+}
+
+export function LandingPage() {
+  return (
+    <div className="public-page">
+      <PublicNav />
+      <main>
+        <section className="landing-hero" style={{ '--hero-image': `url("${heroImage}")` }}>
+          <div className="landing-hero-content">
+            <p className="hero-location"><MapPin size={15} /> A better kind of local shopping</p>
+            <h1>Good food.<br /><span>One more chance.</span></h1>
+            <p className="hero-copy">Find the lovely things local shops have left at the end of the day. Reserve for less, pick up nearby, and help good food find a table.</p>
+            <div className="hero-actions"><Link className="button button--lime" to="/browse">Explore food <ArrowRight size={17} /></Link><Link className="button button--outline-light" to="/get-started">Get started <ArrowUpRight size={16} /></Link></div>
+            <div className="hero-footnote"><span className="hero-footnote-dot" /> Fresh finds near Oakview <span className="hero-footnote-divider">·</span> Sample marketplace</div>
+          </div>
+          <div className="hero-photo-credit">Seasonal market produce</div>
+          <a className="hero-scroll" href="#how-it-works"><ArrowDown size={16} /> Scroll to see how</a>
+        </section>
+
+        <section className="intro-strip" id="how-it-works">
+          <div className="intro-strip-heading"><span>Better by the end of the day</span><h2>Good food shouldn’t<br />have to go to waste.</h2></div>
+          <div className="intro-strip-copy"><p>LastBite brings nearby shops and hungry neighbors together around the food that’s still good, just waiting for a home.</p><Link className="text-link" to="/get-started">Find your first rescue <ArrowRight size={16} /></Link></div>
+        </section>
+
+        <section className="steps-section">
+          <div className="section-heading"><span>Three easy steps</span><h2>From surplus to supper.</h2></div>
+          <div className="steps-grid">
+            <article className="step-item"><span className="step-index">01</span><ShoppingBag size={21} /><h3>Shops share what’s left</h3><p>Local favorites list fresh surplus with clear pickup times and honest prices.</p></article>
+            <article className="step-item"><span className="step-index">02</span><Check size={21} /><h3>You reserve a good find</h3><p>Choose what you want and when you can collect it. Your spot is held.</p></article>
+            <article className="step-item"><span className="step-index">03</span><Leaf size={21} /><h3>Pick up. Feel good.</h3><p>Collect from the shop and see the difference your little rescue made.</p></article>
+          </div>
+        </section>
+
+        <section className="shopper-benefits">
+          <div className="benefits-intro"><span>For your table</span><h2>More good food.<br />Less at checkout.</h2><p>Pick up something nearby, spend less than the usual shelf price, and keep a local shop in your rotation.</p></div>
+          <div className="benefit-list"><article><strong>01</strong><div><h3>Better value, plainly shown</h3><p>See the original and LastBite price before you reserve.</p></div></article><article><strong>02</strong><div><h3>Pickup that fits today</h3><p>Each listing shows its collection window and shop location up front.</p></div></article><article><strong>03</strong><div><h3>Local finds, not mystery bags</h3><p>Know what’s inside, what allergens are listed, and how much is left.</p></div></article></div>
+        </section>
+
+        <section className="landing-market" id="for-shops">
+          <div className="market-image"><img src="https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=1200&q=85" alt="Freshly baked bread on a bakery counter" loading="lazy" /></div>
+          <div className="market-copy"><span>For the neighborhood shops</span><h2>Make a little more of what you made.</h2><p>Turn end-of-day surplus into new customers, extra sales, and less food left behind. Listing takes a few minutes; collection details stay in your hands.</p><Link className="button button--green" to="/register/shop">List your first surplus <ArrowRight size={16} /></Link><div className="market-note"><Store size={17} /><span>For bakeries, grocers, cafés, and more.</span></div></div>
+        </section>
+
+        <section className="impact-band"><div><span>Small pickups, meaningful change</span><h2>Rescue dinner.<br />Keep good food in the picture.</h2></div><div className="impact-band-stat"><span>Every order adds up</span><strong><Leaf size={22} /> Less food wasted</strong><p>Your impact view keeps track of rescued weight, savings, and estimated emissions avoided. Demo values are clearly marked.</p><Link className="text-link text-link--light" to="/get-started">See how it works <ArrowRight size={16} /></Link></div></section>
+
+        <section className="landing-close"><p>There’s something good around the corner.</p><Link className="button button--green" to="/browse">Find it nearby <ArrowRight size={16} /></Link></section>
+      </main>
+      <PublicFooter />
+    </div>
+  )
+}
+
+export function AccountTypePage() {
+  return (
+    <div className="auth-page"><PublicNav /><main className="choice-wrap"><Link className="back-link" to="/"><ArrowRight size={15} className="back-arrow" /> Back to home</Link><div className="choice-title"><span>Welcome to LastBite</span><h1>How would you like<br />to join us?</h1><p>Choose the account that fits your day.</p></div><div className="choice-grid"><Link className="choice-card" to="/register/shopper"><span className="choice-icon choice-icon--lime"><ShoppingBag size={22} /></span><span className="choice-card-text"><strong>I’m here to shop</strong><span>Discover local surplus, reserve a pickup, and save on good food.</span></span><ArrowUpRight size={19} /></Link><Link className="choice-card" to="/register/shop"><span className="choice-icon choice-icon--amber"><Store size={22} /></span><span className="choice-card-text"><strong>I run a local shop</strong><span>List your surplus, welcome new neighbors, and reduce waste.</span></span><ArrowUpRight size={19} /></Link></div><p className="choice-login">Already have an account? <Link to="/sign-in">Sign in</Link></p></main><PublicFooter /></div>
+  )
+}
+
+export function SignInPage() {
+  const { setUser } = useApp()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [showPassword, setShowPassword] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [role, setRole] = useState(params.get('role') === 'shop' ? 'shop' : 'shopper')
+
+  function submit(event) {
+    event.preventDefault()
+    setError('')
+    const form = new FormData(event.currentTarget)
+    const email = String(form.get('email') || '').trim()
+    const password = String(form.get('password') || '')
+    if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 6) return setError('Invalid email or password. Use a valid email and at least 6 password characters.')
+    const remember = form.get('remember') === 'on'
+    setLoading(true)
+    window.setTimeout(() => {
+      const saved = JSON.parse(localStorage.getItem('lastbite-accounts') || '[]')
+      const account = saved.find((item) => item.email.toLowerCase() === email.toLowerCase() && item.role === role)
+      setUser(account ? { ...account, signedIn: true, remember } : { name: role === 'shop' ? 'Marlow Bakehouse' : 'Jamie Morgan', email, role, city: 'Oakview', demo: true, remember })
+      setLoading(false)
+      toast.success('You’re signed in for this demo.')
+      navigate(role === 'shop' ? '/shop' : '/shopper')
+    }, 500)
+  }
+
+  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button></div><form className="form-stack" onSubmit={submit} noValidate><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 6 characters" required minLength={6} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><button className="link-button" type="button" onClick={() => toast('Password reset is a demo placeholder.')}>Forgot password?</button></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form><button className="button button--google button--full" type="button" onClick={() => toast('Google sign-in is a visual placeholder in this demo.')}><span className="google-g">G</span> Continue with Google</button><p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
+}
+
+export function RegisterPage() {
+  const { role = 'shopper' } = useParams()
+  const isShop = role === 'shop'
+  const [showPassword, setShowPassword] = useState(false)
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
+  const { setUser } = useApp()
+
+  function submit(event) {
+    event.preventDefault()
+    setError('')
+    if (!event.currentTarget.reportValidity()) return
+    const data = Object.fromEntries(new FormData(event.currentTarget).entries())
+    if (!/^\S+@\S+\.\S+$/.test(data.email)) return setError('Enter a valid email address.')
+    if (data.password !== data.confirmPassword) return setError('Those passwords don’t match yet.')
+    if (!data.terms) return setError('Please accept the terms to continue.')
+    const accounts = JSON.parse(localStorage.getItem('lastbite-accounts') || '[]')
+    const profile = { ...data }
+    delete profile.password
+    delete profile.confirmPassword
+    delete profile.terms
+    const account = { ...profile, name: isShop ? data.shopName : data.fullName, role, city: data.city || 'Oakview' }
+    localStorage.setItem('lastbite-accounts', JSON.stringify([...accounts.filter((item) => item.email !== account.email), account]))
+    setUser({ ...account, signedIn: true, remember: true })
+    navigate(`/onboarding/${role}`)
+  }
+
+  return <AuthFrame title={isShop ? 'Open your shop.' : 'Join the good find.'} subtitle={isShop ? 'Set up your shop account to start sharing surplus.' : 'Create an account and find something good nearby.'} wide><form className="form-stack register-form" onSubmit={submit} noValidate><div className="form-grid">{isShop && <label>Shop name<input name="shopName" required placeholder="Your shop name" autoComplete="organization" /></label>}<label>{isShop ? 'Owner name' : 'Full name'}<input name={isShop ? 'ownerName' : 'fullName'} required autoComplete="name" placeholder="Your name" /></label><label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label><label>Phone number<input name="phone" type="tel" required autoComplete="tel" placeholder="(555) 000-0000" /></label>{isShop ? <><label>Shop address<input name="address" required autoComplete="street-address" placeholder="Street and neighborhood" /></label><label>City<input name="city" required autoComplete="address-level2" placeholder="Oakview" /></label><label>Shop category<select name="category" required defaultValue=""><option value="" disabled>Choose a category</option><option>Bakery</option><option>Grocery</option><option>Cafe</option><option>Restaurant</option><option>Farm shop</option><option>Other</option></select></label></> : <label>City or neighborhood<input name="city" required autoComplete="address-level2" placeholder="Oakview" /></label>}<label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><label>Confirm password<input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" placeholder="Enter it again" /></label></div>{isShop && <p className="notice-line"><Store size={16} /> Shop accounts are reviewed before public listings go live. Verification is simulated in this demo.</p>}<label className="check-label terms-check"><input type="checkbox" name="terms" /> I agree to the <Link to="/legal/terms">Terms</Link> and <Link to="/legal/privacy">Privacy Policy</Link>.</label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit">Create {isShop ? 'shop ' : ''}account <ArrowRight size={16} /></button></form><p className="auth-switch">Already have an account? <Link to={`/sign-in?role=${role}`}>Sign in</Link></p></AuthFrame>
+}
+
+export function OnboardingPage() {
+  const { role = 'shopper' } = useParams()
+  const isShop = role === 'shop'
+  const { setUser, setPreferences, user } = useApp()
+  const navigate = useNavigate()
+  const [categories, setCategories] = useState(['Bakery', 'Produce'])
+  const [distance, setDistance] = useState('3')
+  const [notify, setNotify] = useState(true)
+  const [city, setCity] = useState(user?.city || 'Oakview')
+  const [openingHours, setOpeningHours] = useState('Mon–Sat, 8:00 AM–6:00 PM')
+  const [pickupDuration, setPickupDuration] = useState('90 minutes')
+  const [pickup, setPickup] = useState('Please ask for your LastBite order at the counter.')
+  const categoryChoices = CATEGORIES.filter((category) => category !== 'All food')
+
+  function finish() {
+    const nextUser = { ...(user || { role, name: isShop ? 'Your shop' : 'Friend' }), role, city: isShop ? user?.city || city : city, onboardingComplete: true }
+    setUser(nextUser)
+    setPreferences((current) => ({ ...current, categories, distance, notify, pickup, openingHours, pickupDuration }))
+    toast.success('Your demo account is ready.')
+    navigate(isShop ? '/shop' : '/shopper')
+  }
+
+  return (
+    <AuthFrame title={isShop ? 'Your shop, your way.' : 'Let’s find your kind of good.'} subtitle={isShop ? 'A few details help neighbors collect smoothly.' : 'Tune your local food shelf to suit you.'} wide>
+      <div className="onboarding-progress"><span>SETUP</span><div><i /></div><span>1 OF 1</span></div>
+      {isShop ? (
+        <div className="onboarding-fields">
+          <div className="profile-confirm"><span className="choice-icon choice-icon--amber"><Store size={22} /></span><div><strong>{user?.name || 'Your shop'}</strong><span>Shop details can be changed later.</span></div><Check size={18} /></div>
+          <label>Typical opening hours<input type="text" value={openingHours} onChange={(event) => setOpeningHours(event.target.value)} /></label>
+          <label>Pickup instructions<textarea value={pickup} onChange={(event) => setPickup(event.target.value)} rows="3" /></label>
+          <label>Default pickup window<select value={pickupDuration} onChange={(event) => setPickupDuration(event.target.value)}><option>60 minutes</option><option>90 minutes</option><option>2 hours</option></select></label>
+          <label className="upload-placeholder"><input type="file" accept="image/*" onChange={() => toast('Image preview will be available in a connected shop account.')} /><span>＋</span><strong>Add a shop photo</strong><small>Optional · JPG or PNG</small></label>
+        </div>
+      ) : (
+        <div className="onboarding-fields">
+          <label>Your neighborhood<input type="text" value={city} onChange={(event) => setCity(event.target.value)} /></label>
+          <fieldset className="category-fieldset"><legend>What do you like to find?</legend><div className="choice-chips">{categoryChoices.map((category) => <button key={category} type="button" className={categories.includes(category) ? 'chip is-selected' : 'chip'} onClick={() => setCategories(categories.includes(category) ? categories.filter((item) => item !== category) : [...categories, category])}>{categories.includes(category) && <Check size={13} />}{category}</button>)}</div></fieldset>
+          <label>How far would you travel? <span className="range-value">{distance} miles</span><input type="range" min="1" max="10" value={distance} onChange={(event) => setDistance(event.target.value)} /></label>
+          <label className="check-label notification-check"><input type="checkbox" checked={notify} onChange={(event) => setNotify(event.target.checked)} /> Let me know when new surplus is nearby</label>
+        </div>
+      )}
+      <div className="onboarding-actions"><button className="button button--green" onClick={finish}>Finish setup <ArrowRight size={16} /></button><button className="link-button" onClick={finish}>Skip for now</button></div>
+    </AuthFrame>
+  )
+}
+
+function AuthFrame({ children, title, subtitle, wide = false }) {
+  return <div className="auth-page"><PublicNav /><main className={`auth-main${wide ? ' auth-main--wide' : ''}`}><Link className="back-link" to="/"><ArrowRight size={15} className="back-arrow" /> Back to LastBite</Link><section className="auth-panel"><div className="auth-panel-aside"><span className="auth-leaf"><Leaf size={22} /></span><p>Good food<br />is worth finding.</p><div className="auth-aside-bottom"><span>Sample marketplace</span><span>Oakview neighborhood</span></div></div><div className="auth-content"><Brand compact /><h1>{title}</h1><p className="auth-subtitle">{subtitle}</p>{children}</div></section></main><PublicFooter /></div>
+}
+
+export function PublicBrowsePage() {
+  return <div className="public-page"><PublicNav /><main className="public-browse-frame"><BrowsePage /></main><PublicFooter /></div>
+}
+
+export function PublicListingDetailPage() {
+  return <div className="public-page"><PublicNav /><main className="public-listing-frame"><ListingDetailPage /></main><PublicFooter /></div>
+}
+
+export function LegalPlaceholderPage() {
+  const { document } = useParams()
+  const isPrivacy = document === 'privacy'
+  return <div className="public-page"><PublicNav /><main className="legal-placeholder"><span className="section-eyebrow">LastBite · Demo</span><h1>{isPrivacy ? 'Privacy notice' : 'Terms of use'}</h1><p>This prototype does not collect or transmit account information. Sign-in, reservations, and preferences are stored only in this browser for demonstration. Production terms and privacy details will be added before launch.</p><Link className="button button--green" to="/get-started">Get started <ArrowRight size={16} /></Link></main><PublicFooter /></div>
+}

@@ -1,0 +1,167 @@
+import { lazy, Suspense, useState } from 'react'
+import { ArrowDownToLine, ArrowRight, BadgePercent, Check, Clock3, Eye, Leaf, MapPin, PackageCheck, Plus, Search, Settings, ShoppingBag, Store, Trash2, TriangleAlert } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import { useApp } from '../state/useApp.js'
+import { SAMPLE_IMPACT } from '../data/mockData.js'
+
+const Area = lazy(() => import('recharts').then((module) => ({ default: module.Area })))
+const AreaChart = lazy(() => import('recharts').then((module) => ({ default: module.AreaChart })))
+const CartesianGrid = lazy(() => import('recharts').then((module) => ({ default: module.CartesianGrid })))
+const ResponsiveContainer = lazy(() => import('recharts').then((module) => ({ default: module.ResponsiveContainer })))
+const Tooltip = lazy(() => import('recharts').then((module) => ({ default: module.Tooltip })))
+const XAxis = lazy(() => import('recharts').then((module) => ({ default: module.XAxis })))
+const YAxis = lazy(() => import('recharts').then((module) => ({ default: module.YAxis })))
+
+export function ShopDashboardPage() {
+  const { user, listings, orders } = useApp()
+  const shopOrders = orders.filter((order) => order.shopName === user?.name || order.shopName === 'Marlow Bakehouse')
+  const ownListings = listings.filter((listing) => listing.shopName === user?.name || (user?.demo && listing.shopName === 'Marlow Bakehouse'))
+  const active = ownListings.filter((listing) => listing.status === 'Active')
+  const reserved = shopOrders.filter((order) => ['Reserved', 'Ready for Pickup'].includes(order.status))
+  const collected = shopOrders.filter((order) => order.status === 'Collected')
+  const stats = [
+    { label: 'Active listings', value: active.length, icon: <Store size={18} />, tone: 'green' },
+    { label: 'Reserved items', value: reserved.length, icon: <PackageCheck size={18} />, tone: 'amber' },
+    { label: 'Items collected', value: collected.length, icon: <Check size={18} />, tone: 'blue' },
+    { label: 'Food rescued', value: `${(SAMPLE_IMPACT.foodKg + collected.length * 1.2).toFixed(1)} kg`, icon: <Leaf size={18} />, tone: 'green' },
+    { label: 'Sales from surplus', value: `$${collected.reduce((sum, order) => sum + order.price, 0) + 32}`, icon: <BadgePercent size={18} />, tone: 'amber' },
+    { label: 'CO₂e avoided', value: `${(SAMPLE_IMPACT.co2Kg + collected.length * .8).toFixed(1)} kg`, icon: <Leaf size={18} />, tone: 'blue' },
+  ]
+  return <><div className="page-welcome shop-welcome"><div><span className="section-eyebrow">Shop workspace · Sample data</span><h1>{user?.name || 'Marlow Bakehouse'}</h1><p>Here’s how your surplus shelf is doing today.</p></div><Link className="button button--green" to="/shop/listings/new"><Plus size={16} /> Add new listing</Link></div><div className="shop-verification"><span className="verification-dot" /><span><strong>Demo verification</strong><small>Shop review is simulated. No live verification is connected.</small></span><button onClick={() => toast('Verification documents are a demo placeholder.')}>View status <ArrowRight size={14} /></button></div><div className="shop-stat-grid">{stats.map((item) => <article className={`shop-stat shop-stat--${item.tone}`} key={item.label}><span>{item.icon}</span><small>{item.label}</small><strong>{item.value}</strong></article>)}</div><div className="shop-dash-grid"><section className="shop-panel"><div className="shop-panel-heading"><div><span className="section-eyebrow">Needs your attention</span><h2>Recent reservations</h2></div><Link to="/shop/orders">View orders <ArrowRight size={14} /></Link></div>{shopOrders.length ? <div className="shop-recent-orders">{shopOrders.slice(0, 4).map((order) => <div className="shop-recent-row" key={order.id}><img src={order.image} alt="" /><div><strong>{order.itemName}</strong><span>{order.quantity} item · {order.pickupWindow}</span></div><span className={`status-tag status-tag--${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span></div>)}</div> : <p className="shop-empty-line">New reservations will show up here.</p>}</section><section className="shop-panel"><div className="shop-panel-heading"><div><span className="section-eyebrow">Listing performance</span><h2>Your active shelf</h2></div><Link to="/shop/listings">Manage <ArrowRight size={14} /></Link></div>{active.slice(0, 4).map((listing) => <div className="performance-row" key={listing.id}><span>{listing.name}</span><strong>{listing.quantity} left</strong><div><i style={{ width: `${Math.min(100, Math.max(12, listing.quantity * 12))}%` }} /></div></div>)}</section></div><section className="quick-actions"><span className="section-eyebrow">Quick actions</span><div><Link to="/shop/listings/new"><Plus size={17} /> Add new listing</Link><Link to="/shop/orders"><PackageCheck size={17} /> View orders</Link><Link to="/shop/impact"><Leaf size={17} /> View impact</Link><Link to="/shop/profile"><Settings size={17} /> Edit shop profile</Link></div></section><p className="sample-data-note">All activity and impact values on this dashboard are illustrative demo data.</p></>
+}
+
+export function ShopListingsPage() {
+  const { user, listings: allListings, setListings } = useApp()
+  const [params, setParams] = useSearchParams()
+  const status = params.get('status') || 'Active'
+  const query = params.get('q') || ''
+  const statuses = ['Active', 'Draft', 'Paused', 'Expired', 'Sold out']
+  const listings = allListings.filter((listing) => listing.shopName === user?.name || (user?.demo && listing.shopName === 'Marlow Bakehouse'))
+  const filtered = listings.filter((listing) => (listing.status === status || status === 'All') && `${listing.name} ${listing.shopName}`.toLowerCase().includes(query.toLowerCase()))
+  function updateStatus(listing, nextStatus) {
+    setListings((current) => current.map((item) => item.id === listing.id ? { ...item, status: nextStatus } : item))
+    toast.success(`Listing ${nextStatus === 'Paused' ? 'paused' : nextStatus.toLowerCase()}.`)
+  }
+  function removeListing(listing) {
+    if (!window.confirm(`Delete “${listing.name}”? This cannot be undone.`)) return
+    setListings((current) => current.filter((item) => item.id !== listing.id))
+    toast.success('Listing deleted.')
+  }
+  return <><div className="page-welcome"><div><span className="section-eyebrow">Your food, in the neighborhood</span><h1>Listings</h1><p>Manage what’s on your rescue shelf.</p></div><Link className="button button--green" to="/shop/listings/new"><Plus size={16} /> Create listing</Link></div><div className="listing-manager-tools"><label><Search size={16} /><input value={query} onChange={(event) => { const next = new URLSearchParams(params); if (event.target.value) next.set('q', event.target.value); else next.delete('q'); setParams(next, { replace: true }) }} placeholder="Search your listings" /></label><span className="sample-label"><i /> SAMPLE LISTINGS</span></div><div className="orders-tabs listing-tabs" role="tablist">{statuses.map((item) => <button key={item} className={status === item ? 'is-active' : ''} role="tab" aria-selected={status === item} onClick={() => setParams({ status: item, ...(query ? { q: query } : {}) })}>{item}<span>{listings.filter((listing) => listing.status === item).length}</span></button>)}</div>{filtered.length ? <div className="shop-listing-table"><div className="shop-table-head"><span>Food listing</span><span>Price</span><span>Qty left</span><span>Pickup window</span><span>Status</span><span>Actions</span></div>{filtered.map((listing) => <article className="shop-listing-row" key={listing.id}><div className="shop-listing-name"><img src={listing.image} alt="" /><div><strong>{listing.name}</strong><span>{listing.category} · {listing.shopArea}</span><small><Eye size={12} /> {listing.views || 24} views · {listing.reservations || 2} reservations</small></div></div><span className="table-price">${listing.price.toFixed(2)} <del>${listing.originalPrice.toFixed(2)}</del></span><span>{listing.quantity}</span><span className="table-pickup">{listing.pickupWindow}</span><span className={`status-tag status-tag--${listing.status.toLowerCase().replaceAll(' ', '-')}`}>{listing.status}</span><div className="listing-row-actions"><Link className="table-action" to={`/shop/listings/new?edit=${listing.id}`} aria-label={`Edit ${listing.name}`}>Edit</Link>{listing.status === 'Active' ? <button className="table-action" onClick={() => updateStatus(listing, 'Paused')}>Pause</button> : listing.status === 'Paused' ? <button className="table-action" onClick={() => updateStatus(listing, 'Active')}>Resume</button> : <button className="table-action" onClick={() => updateStatus(listing, 'Active')}>Relist</button>}<button className="table-action table-action--danger" aria-label={`Delete ${listing.name}`} onClick={() => removeListing(listing)}><Trash2 size={14} /></button><button className="table-action" onClick={() => updateStatus(listing, 'Sold out')}>Sold out</button></div></article>)}</div> : <div className="empty-state"><span><Store size={22} /></span><h2>No {status.toLowerCase()} listings</h2><p>Create a listing and share your surplus with neighbors.</p><Link className="button button--green" to="/shop/listings/new">Create listing <Plus size={15} /></Link></div>}</>
+}
+
+export function ListingFormPage() {
+  const { user, listings, setListings } = useApp()
+  const [params] = useSearchParams()
+  const editId = params.get('edit')
+  const existing = listings.find((listing) => listing.id === editId)
+  const [originalPrice, setOriginalPrice] = useState(existing?.originalPrice ?? '')
+  const [price, setPrice] = useState(existing?.price ?? '')
+  const [image, setImage] = useState(existing?.image || '')
+  const [error, setError] = useState('')
+  const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const navigate = useNavigate()
+  const discount = originalPrice && price ? Math.max(0, Math.round((1 - Number(price) / Number(originalPrice)) * 100)) : 0
+
+  function submit(event, asDraft = false) {
+    event.preventDefault()
+    setError('')
+    const form = event.currentTarget.form || event.currentTarget.closest('form')
+    if (!asDraft && !form.reportValidity()) return
+    const data = Object.fromEntries(new FormData(form).entries())
+    if (!asDraft) {
+      if (Number(price) >= Number(originalPrice)) return setError('Discounted price must be lower than the original price.')
+      if (Number(price) <= 0 || Number(originalPrice) <= 0) return setError('Enter prices greater than zero.')
+      if (new Date(data.expiry) <= new Date()) return setError('Expiry must be a future date and time.')
+      const start = Number(data.pickupStart.replace(':', ''))
+      const end = Number(data.pickupEnd.replace(':', ''))
+      if (start >= end) return setError('Pickup end time must be after the start time.')
+    }
+    const expiry = data.expiry ? new Date(data.expiry) : new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const pickupStart = data.pickupStart || '16:00'
+    const pickupEnd = data.pickupEnd || '18:00'
+    const listing = {
+      id: existing?.id || `list-${Date.now()}`,
+      name: (data.name || '').trim() || 'Untitled surplus draft', category: data.category || 'Other', shopName: user?.name || 'Marlow Bakehouse', shopArea: data.area || 'Old Town', distance: 0.6,
+      originalPrice: Number(originalPrice) || 0, price: Number(price) || 0, quantity: Math.max(1, Number(data.quantity) || 1), expiryHours: Math.max(1, Math.ceil((expiry - new Date()) / 3600000)),
+      pickupWindow: `${data.pickupDate || today}, ${pickupStart}–${pickupEnd}`, description: (data.description || '').trim(), ingredients: data.ingredients || 'Not provided.',
+      allergens: data.allergens || 'Please ask the shop before collection.', collectionInstructions: data.instructions || 'Ask for your LastBite order at the counter.', storageInstructions: data.storage || 'Please collect within the pickup window.', image: image || 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=960&q=85',
+      status: asDraft ? 'Draft' : 'Active', views: existing?.views || 0, reservations: existing?.reservations || 0,
+    }
+    setListings((current) => existing ? current.map((item) => item.id === existing.id ? listing : item) : [listing, ...current])
+    toast.success(asDraft ? 'Draft saved locally.' : 'Your listing is on the demo shelf.')
+    navigate('/shop/listings')
+  }
+
+  function previewImage(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) return setError('Choose an image file to preview.')
+    const reader = new FileReader()
+    reader.onload = () => setImage(String(reader.result))
+    reader.readAsDataURL(file)
+  }
+
+  return <><div className="page-welcome"><div><span className="section-eyebrow">Share your surplus</span><h1>{existing ? 'Edit listing' : 'Create a listing'}</h1><p>Give neighbors the details they need to collect with confidence.</p></div><span className="sample-label"><i /> DEMO SHOP</span></div><form className="listing-form-layout" onSubmit={(event) => submit(event)}><div className="listing-form-main"><section className="form-section"><h2>Food details</h2><label>Food name<input name="name" required maxLength="70" defaultValue={existing?.name || ''} placeholder="e.g. Morning pastry bundle" /></label><div className="form-two-col"><label>Food category<select name="category" required defaultValue={existing?.category || ''}><option value="" disabled>Choose category</option>{['Bakery', 'Produce', 'Prepared meals', 'Dairy', 'Pantry', 'Desserts', 'Other'].map((item) => <option key={item}>{item}</option>)}</select></label><label>Available quantity<input name="quantity" type="number" min="1" max="100" required defaultValue={existing?.quantity || 1} /></label></div><label>Description<textarea name="description" rows="3" maxLength="280" required defaultValue={existing?.description || ''} placeholder="What’s in this bundle? How was it prepared?" /></label><label>Ingredients<input name="ingredients" defaultValue={existing?.ingredients || ''} placeholder="Separate ingredients with commas" /></label><label>Allergen information<input name="allergens" defaultValue={existing?.allergens || ''} placeholder="Mention allergens or shared-kitchen notes" /></label><label>Storage instructions<input name="storage" placeholder="e.g. Keep chilled; enjoy today" /></label></section><section className="form-section"><h2>Price & collection</h2><div className="form-two-col"><label>Original price ($)<input name="originalPrice" type="number" min="0.01" step="0.01" required value={originalPrice} onChange={(event) => setOriginalPrice(event.target.value)} placeholder="0.00" /></label><label>LastBite price ($)<input name="price" type="number" min="0.01" step="0.01" required value={price} onChange={(event) => setPrice(event.target.value)} placeholder="0.00" /></label></div><p className="discount-calculation"><BadgePercent size={15} />{discount ? `${discount}% discount for shoppers` : 'Discount calculates as you set the price.'}</p><div className="form-two-col"><label>Expiry date & time<input name="expiry" type="datetime-local" required /></label><label>Pickup date<input name="pickupDate" type="date" required defaultValue={today} /></label><label>Pickup starts<input name="pickupStart" type="time" required defaultValue="16:00" /></label><label>Pickup ends<input name="pickupEnd" type="time" required defaultValue="18:00" /></label></div><label>Collection instructions<textarea name="instructions" rows="2" placeholder="Where should shoppers collect their order?" /></label></section><section className="form-section"><h2>Food photo</h2><label className="listing-image-upload"><input type="file" accept="image/*" onChange={previewImage} /><span>＋</span><strong>Choose a food photo</strong><small>JPG or PNG · A clear photo helps your listing stand out.</small></label></section>{error && <p className="form-error" role="alert">{error}</p>}<div className="listing-form-actions"><button className="button button--green" type="submit">{existing ? 'Save changes' : 'Publish listing'} <ArrowRight size={16} /></button><button className="button button--outline-dark" type="button" onClick={(event) => submit(event, true)}>Save as draft</button><button className="link-button" type="button" onClick={() => navigate('/shop/listings')}>Cancel</button></div></div><aside className="listing-preview"><span className="section-eyebrow">Preview</span><h2>Shopper view</h2><article className="listing-card preview-card"><div className="listing-image-wrap">{image ? <img className="listing-image" src={image} alt="Listing preview" /> : <div className="preview-image-empty"><ShoppingBag size={25} /><span>Your photo</span></div>}{discount > 0 && <span className="discount-tag">{discount}% less</span>}</div><div className="listing-card-content"><div className="listing-shop-line"><span>Marlow Bakehouse</span><span><MapPin size={12} /> 0.6 mi</span></div><strong className="listing-title">{existing?.name || 'Your food name'}</strong><div className="listing-price-row"><span className="listing-price">${Number(price || 0).toFixed(2)}</span><del>${Number(originalPrice || 0).toFixed(2)}</del></div><div className="listing-card-foot"><span><Clock3 size={13} /> Pickup today</span><span>Sample preview</span></div></div></article><p>Preview values use the information in this form. Your listing remains in demo mode.</p></aside></form></>
+}
+
+export function ShopOrdersPage() {
+  const { user, orders, setOrders } = useApp()
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('All orders')
+  const shopOrders = orders.filter((order) => order.shopName === user?.name || order.shopName === 'Marlow Bakehouse').filter((order) => (status === 'All orders' || order.status === status) && `${order.id} ${order.itemName} ${order.shopName}`.toLowerCase().includes(query.toLowerCase()))
+  function updateOrder(order, nextStatus) {
+    setOrders((current) => current.map((item) => item.id === order.id ? { ...item, status: nextStatus } : item))
+    toast.success(nextStatus === 'Collected' ? 'Collection confirmed. Sample impact updated.' : `Order marked ${nextStatus.toLowerCase()}.`)
+  }
+  return <><div className="page-welcome"><div><span className="section-eyebrow">Shopper pickups</span><h1>Orders</h1><p>Confirm each collection and keep your shelf current.</p></div><span className="sample-label"><i /> SAMPLE ORDERS</span></div><div className="listing-manager-tools"><label><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by order, shopper, or food" /></label><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by order status"><option>All orders</option>{['Reserved', 'Ready for Pickup', 'Collected', 'Cancelled'].map((item) => <option key={item}>{item}</option>)}</select></div>{shopOrders.length ? <div className="shop-orders-list">{shopOrders.map((order) => <article className="shop-order-card" key={order.id}><img src={order.image} alt="" /><div className="shop-order-main"><span className="order-id">{order.id} · {order.date}</span><strong>{order.itemName}</strong><span>{order.quantity} item · {order.pickupWindow}</span><span className="shopper-name">Shopper: Jamie Morgan <span className={`status-tag status-tag--${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span></span></div><div className="shop-order-code"><span>Collection code</span><strong>{order.code}</strong></div><div className="shop-order-actions">{order.status === 'Reserved' && <button className="button button--green button--small" onClick={() => updateOrder(order, 'Ready for Pickup')}>Mark ready <Check size={14} /></button>}{order.status === 'Ready for Pickup' && <button className="button button--green button--small" onClick={() => updateOrder(order, 'Collected')}>Confirm collection <PackageCheck size={14} /></button>}{['Reserved', 'Ready for Pickup'].includes(order.status) && <button className="link-button" onClick={() => { if (window.confirm('Cancel this pickup reservation?')) updateOrder(order, 'Cancelled') }}>Cancel order</button>}{order.status === 'Collected' && <span className="collection-done"><Check size={14} /> Collected</span>}</div></article>)}</div> : <div className="empty-state"><span><PackageCheck size={22} /></span><h2>No orders match</h2><p>Try a different status or search term. New reservations appear here.</p><button className="button button--green" onClick={() => { setStatus('All orders'); setQuery('') }}>Clear search</button></div>}</>
+}
+
+function ShopImpactContent() {
+  const { orders, listings } = useApp()
+  const collected = orders.filter((order) => order.status === 'Collected')
+  const sales = collected.reduce((sum, order) => sum + order.price, 0) + 32
+  function downloadReport() {
+    const rows = [['Metric', 'Sample value'], ['Food rescued (kg)', SAMPLE_IMPACT.foodKg], ['Completed orders', collected.length + 3], ['Surplus sales ($)', sales], ['Estimated CO2e avoided (kg)', SAMPLE_IMPACT.co2Kg]]
+    const content = rows.map((row) => row.join(',')).join('\n')
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'lastbite-sample-impact.csv'
+    anchor.click()
+    URL.revokeObjectURL(url)
+    toast.success('Sample impact report downloaded.')
+  }
+  return <><div className="page-welcome"><div><span className="section-eyebrow">What your shop made possible</span><h1>Shop impact</h1><p>See how surplus turns into neighborhood pickups.</p></div><button className="button button--outline-dark" onClick={downloadReport}><ArrowDownToLine size={16} /> Download report</button></div><p className="sample-data-note sample-data-note--banner"><TriangleAlert size={15} /> All figures are sample data. CO₂e values are illustrative estimates, not verified calculations.</p><div className="shop-stat-grid shop-impact-stats"><ShopMetric label="Food rescued" value={`${SAMPLE_IMPACT.foodKg} kg`} note="sample total" icon={<Leaf size={18} />} /><ShopMetric label="Orders completed" value={collected.length + 3} note="sample activity" icon={<PackageCheck size={18} />} /><ShopMetric label="Surplus sales" value={`$${sales}`} note="paid at collection" icon={<BadgePercent size={18} />} /><ShopMetric label="Estimated CO₂e avoided" value={`${SAMPLE_IMPACT.co2Kg} kg`} note="illustrative estimate" icon={<Leaf size={18} />} /></div><div className="shop-impact-grid"><section className="shop-panel"><div className="shop-panel-heading"><div><span className="section-eyebrow">Sample data</span><h2>Food rescued each month</h2></div><select aria-label="Impact report range" defaultValue="Last 6 months"><option>Last 6 months</option><option>This year</option></select></div><div className="impact-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={SAMPLE_IMPACT.monthly} margin={{ top: 10, right: 7, bottom: 0, left: -18 }}><defs><linearGradient id="shopImpactFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#78a76a" stopOpacity={0.28} /><stop offset="95%" stopColor="#78a76a" stopOpacity={0.02} /></linearGradient></defs><CartesianGrid stroke="#e9ece3" vertical={false} /><XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#858c81', fontSize: 11 }} /><YAxis axisLine={false} tickLine={false} tick={{ fill: '#858c81', fontSize: 11 }} unit=" kg" /><Tooltip formatter={(value) => [`${value} kg`, 'Food rescued']} contentStyle={{ borderRadius: 8, borderColor: '#e4e6dc' }} /><Area type="monotone" dataKey="food" stroke="#39734e" strokeWidth={2.5} fill="url(#shopImpactFill)" /></AreaChart></ResponsiveContainer></div></section><aside className="shop-panel shop-category-impact"><span className="section-eyebrow">Active sample listings</span><h2>Food on the shelf</h2>{['Bakery', 'Produce', 'Prepared meals', 'Dairy'].map((category, index) => <div className="category-impact-row" key={category}><span>{category}</span><div><i style={{ width: `${[78, 64, 46, 30][index]}%` }} /></div><strong>{listings.filter((listing) => listing.category === category).length}</strong></div>)}</aside></div><section className="shop-impact-recent"><div className="shop-panel-heading"><div><span className="section-eyebrow">Recent activity</span><h2>Latest good outcomes</h2></div><Link to="/shop/orders">View orders <ArrowRight size={14} /></Link></div>{collected.slice(0, 3).map((order) => <div className="recent-impact-row" key={order.id}><img src={order.image} alt="" /><div><strong>{order.itemName}</strong><span>{order.shopName} · {order.date}</span></div><span className="impact-kg">Collected</span></div>)}</section></>
+}
+
+function ShopMetric({ label, value, note, icon }) {
+  return <article className="shop-stat shop-stat--green"><span>{icon}</span><small>{label}</small><strong>{value}</strong><em>{note}</em></article>
+}
+
+export function ShopProfilePage() {
+  const { user, setUser } = useApp()
+  const [editing, setEditing] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [shopName, setShopName] = useState(user?.name || 'Marlow Bakehouse')
+  const [address, setAddress] = useState(user?.address || 'Old Town, Oakview')
+  const [hours, setHours] = useState('Mon–Sat, 8:00 AM–6:00 PM')
+  const [instructions, setInstructions] = useState('Ask for your LastBite order at the counter.')
+  function save(event) {
+    event.preventDefault()
+    setUser({ ...user, name: shopName, address })
+    setEditing(false)
+    setSaved(true)
+    toast.success('Shop details saved locally.')
+  }
+  return <><div className="page-welcome"><div><span className="section-eyebrow">Your shop on LastBite</span><h1>Shop profile</h1><p>Help neighbors know what to expect at collection.</p></div><span className="status-tag">Demo verified</span></div><section className="shop-profile-card"><div className="shop-profile-header"><span className="shop-logo-placeholder"><Store size={25} /></span><div><h2>{shopName}</h2><span><MapPin size={13} /> {address}</span></div><span className="status-tag">Demo verified</span>{!editing && <button className="button button--outline-dark button--small" onClick={() => setEditing(true)}>Edit profile</button>}</div>{editing ? <form className="shop-profile-form" onSubmit={save}><label>Shop name<input value={shopName} onChange={(event) => setShopName(event.target.value)} required /></label><label>Shop address<input value={address} onChange={(event) => setAddress(event.target.value)} required /></label><label>Opening hours<input value={hours} onChange={(event) => setHours(event.target.value)} required /></label><label>Pickup instructions<textarea rows="3" value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label><div className="profile-form-actions"><button type="submit" className="button button--green">Save changes <Check size={15} /></button><button type="button" className="button button--outline-dark" onClick={() => setEditing(false)}>Cancel</button></div></form> : <div className="shop-profile-details"><div><span>Owner</span><strong>{user?.ownerName || user?.name || 'Shop owner'}</strong></div><div><span>Email</span><strong>{user?.email || 'hello@shop.example'}</strong></div><div><span>Phone</span><strong>{user?.phone || 'Not added'}</strong></div><div><span>Opening hours</span><strong>{hours}</strong></div><div className="profile-full-row"><span>Pickup instructions</span><strong>{instructions}</strong></div></div>}{saved && <p className="success-inline"><Check size={15} /> Profile updates saved locally.</p>}</section><div className="shop-profile-settings"><section className="shop-panel"><h2>Notifications</h2><label className="profile-toggle"><span><strong>New reservation alerts</strong><small>When a shopper reserves a listing.</small></span><input type="checkbox" defaultChecked /></label><label className="profile-toggle"><span><strong>Pickup reminders</strong><small>Before the collection window starts.</small></span><input type="checkbox" defaultChecked /></label><label className="profile-toggle"><span><strong>Weekly impact summary</strong><small>A local demo summary each week.</small></span><input type="checkbox" /></label></section><section className="shop-panel"><h2>Account & support</h2><button className="profile-setting-link" onClick={() => toast('Password and security settings are a demo placeholder.')}><span>Password and security<small>Manage your sign-in details.</small></span><ArrowRight size={15} /></button><button className="profile-setting-link" onClick={() => toast('Shop category management is a demo placeholder.')}><span>Food categories<small>Bakery · Prepared food</small></span><ArrowRight size={15} /></button><button className="profile-setting-link" onClick={() => toast('Support is available at shops@lastbite.example.')}><span>Help and support<small>Get help with your shop.</small></span><ArrowRight size={15} /></button></section></div></>
+}
+
+export function AdminPlaceholderPage() {
+  return <main className="admin-placeholder"><Link className="admin-brand" to="/">lastbite.</Link><span className="sample-label"><i /> PLANNED AREA</span><h1>Platform tools are<br />still on the shelf.</h1><p>Shop verification, user management, and listing moderation are planned for a future admin workspace. No admin actions are available in this demo.</p><div className="admin-planned-list"><span><Check size={15} /> Shop verification queue</span><span><Check size={15} /> Listing moderation</span><span><Check size={15} /> Platform impact overview</span></div><Link className="button button--green" to="/">Back to LastBite <ArrowRight size={16} /></Link></main>
+}
+
+export function ShopImpactPage() {
+  return <Suspense fallback={<div className="chart-loading">Loading sample chart…</div>}><ShopImpactContent /></Suspense>
+}
