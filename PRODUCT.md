@@ -31,6 +31,7 @@ Shops publish listings with quantities, expiry details, prices, and collection i
 ## Capabilities and Constraints
 
 - The requested implementation is a frontend prototype using local state and mock data; it has no production backend, real authentication, payment processing, mapping, or business verification.
+- Sample marketplace content represents Tamil Nadu districts and uses Indian rupees (INR); district distances are illustrative demo values.
 - Environmental impact values are estimates for demonstration and are not scientifically verified.
 - Use role-aware shopper and shop navigation. Keep an admin area clearly marked as planned.
 - Registration and sign-in are simulated locally. Never collect or transmit real credentials.

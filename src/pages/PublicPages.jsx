@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Brand } from '../components/Brand.jsx'
 import { useApp } from '../state/useApp.js'
-import { CATEGORIES } from '../data/mockData.js'
+import { CATEGORIES, DEFAULT_CITY, DEFAULT_SHOP, TAMIL_NADU_DISTRICTS } from '../data/mockData.js'
 import { BrowsePage, ListingDetailPage } from './ShopperPages.jsx'
 
 const heroImage = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=2200&q=88'
@@ -55,7 +55,7 @@ export function LandingPage() {
             <h1>Good food.<br /><span>One more chance.</span></h1>
             <p className="hero-copy">Find the lovely things local shops have left at the end of the day. Reserve for less, pick up nearby, and help good food find a table.</p>
             <div className="hero-actions"><Link className="button button--lime" to="/browse">Explore food <ArrowRight size={17} /></Link><Link className="button button--outline-light" to="/get-started">Get started <ArrowUpRight size={16} /></Link></div>
-            <div className="hero-footnote"><span className="hero-footnote-dot" /> Fresh finds near Oakview <span className="hero-footnote-divider">·</span> Sample marketplace</div>
+            <div className="hero-footnote"><span className="hero-footnote-dot" /> Fresh finds in Tamil Nadu <span className="hero-footnote-divider">·</span> Sample marketplace</div>
           </div>
           <div className="hero-photo-credit">Seasonal market produce</div>
           <a className="hero-scroll" href="#how-it-works"><ArrowDown size={16} /> Scroll to see how</a>
@@ -121,7 +121,7 @@ export function SignInPage() {
     window.setTimeout(() => {
       const saved = JSON.parse(localStorage.getItem('lastbite-accounts') || '[]')
       const account = saved.find((item) => item.email.toLowerCase() === email.toLowerCase() && item.role === role)
-      setUser(account ? { ...account, signedIn: true, remember } : { name: role === 'shop' ? 'Marlow Bakehouse' : 'Jamie Morgan', email, role, city: 'Oakview', demo: true, remember })
+      setUser(account ? { ...account, signedIn: true, remember } : { name: role === 'shop' ? DEFAULT_SHOP : 'Ananya Rao', email, role, city: DEFAULT_CITY, demo: true, remember })
       setLoading(false)
       toast.success('You’re signed in for this demo.')
       navigate(role === 'shop' ? '/shop' : '/shopper')
@@ -152,13 +152,13 @@ export function RegisterPage() {
     delete profile.password
     delete profile.confirmPassword
     delete profile.terms
-    const account = { ...profile, name: isShop ? data.shopName : data.fullName, role, city: data.city || 'Oakview' }
+    const account = { ...profile, name: isShop ? data.shopName : data.fullName, role, city: data.city || DEFAULT_CITY }
     localStorage.setItem('lastbite-accounts', JSON.stringify([...accounts.filter((item) => item.email !== account.email), account]))
     setUser({ ...account, signedIn: true, remember: true })
     navigate(`/onboarding/${role}`)
   }
 
-  return <AuthFrame title={isShop ? 'Open your shop.' : 'Join the good find.'} subtitle={isShop ? 'Set up your shop account to start sharing surplus.' : 'Create an account and find something good nearby.'} wide><form className="form-stack register-form" onSubmit={submit} noValidate><div className="form-grid">{isShop && <label>Shop name<input name="shopName" required placeholder="Your shop name" autoComplete="organization" /></label>}<label>{isShop ? 'Owner name' : 'Full name'}<input name={isShop ? 'ownerName' : 'fullName'} required autoComplete="name" placeholder="Your name" /></label><label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label><label>Phone number<input name="phone" type="tel" required autoComplete="tel" placeholder="(555) 000-0000" /></label>{isShop ? <><label>Shop address<input name="address" required autoComplete="street-address" placeholder="Street and neighborhood" /></label><label>City<input name="city" required autoComplete="address-level2" placeholder="Oakview" /></label><label>Shop category<select name="category" required defaultValue=""><option value="" disabled>Choose a category</option><option>Bakery</option><option>Grocery</option><option>Cafe</option><option>Restaurant</option><option>Farm shop</option><option>Other</option></select></label></> : <label>City or neighborhood<input name="city" required autoComplete="address-level2" placeholder="Oakview" /></label>}<label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><label>Confirm password<input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" placeholder="Enter it again" /></label></div>{isShop && <p className="notice-line"><Store size={16} /> Shop accounts are reviewed before public listings go live. Verification is simulated in this demo.</p>}<label className="check-label terms-check"><input type="checkbox" name="terms" /> I agree to the <Link to="/legal/terms">Terms</Link> and <Link to="/legal/privacy">Privacy Policy</Link>.</label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit">Create {isShop ? 'shop ' : ''}account <ArrowRight size={16} /></button></form><p className="auth-switch">Already have an account? <Link to={`/sign-in?role=${role}`}>Sign in</Link></p></AuthFrame>
+  return <AuthFrame title={isShop ? 'Open your shop.' : 'Join the good find.'} subtitle={isShop ? 'Set up your shop account to start sharing surplus.' : 'Create an account and find something good nearby.'} wide><form className="form-stack register-form" onSubmit={submit} noValidate><div className="form-grid">{isShop && <label>Shop name<input name="shopName" required placeholder="Your shop name" autoComplete="organization" /></label>}<label>{isShop ? 'Owner name' : 'Full name'}<input name={isShop ? 'ownerName' : 'fullName'} required autoComplete="name" placeholder="Your name" /></label><label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label><label>Phone number<input name="phone" type="tel" required autoComplete="tel" placeholder="(555) 000-0000" /></label>{isShop ? <><label>Shop address<input name="address" required autoComplete="street-address" placeholder="Street and neighborhood" /></label><DistrictSelect label="City" name="city" /><label>Shop category<select name="category" required defaultValue=""><option value="" disabled>Choose a category</option><option>Bakery</option><option>Grocery</option><option>Cafe</option><option>Restaurant</option><option>Farm shop</option><option>Other</option></select></label></> : <DistrictSelect label="City or district" name="city" />}<label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><label>Confirm password<input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" placeholder="Enter it again" /></label></div>{isShop && <p className="notice-line"><Store size={16} /> Shop accounts are reviewed before public listings go live. Verification is simulated in this demo.</p>}<label className="check-label terms-check"><input type="checkbox" name="terms" /> I agree to the <Link to="/legal/terms">Terms</Link> and <Link to="/legal/privacy">Privacy Policy</Link>.</label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit">Create {isShop ? 'shop ' : ''}account <ArrowRight size={16} /></button></form><p className="auth-switch">Already have an account? <Link to={`/sign-in?role=${role}`}>Sign in</Link></p></AuthFrame>
 }
 
 export function OnboardingPage() {
@@ -169,7 +169,7 @@ export function OnboardingPage() {
   const [categories, setCategories] = useState(['Bakery', 'Produce'])
   const [distance, setDistance] = useState('3')
   const [notify, setNotify] = useState(true)
-  const [city, setCity] = useState(user?.city || 'Oakview')
+  const [city, setCity] = useState(user?.city || DEFAULT_CITY)
   const [openingHours, setOpeningHours] = useState('Mon–Sat, 8:00 AM–6:00 PM')
   const [pickupDuration, setPickupDuration] = useState('90 minutes')
   const [pickup, setPickup] = useState('Please ask for your LastBite order at the counter.')
@@ -196,9 +196,9 @@ export function OnboardingPage() {
         </div>
       ) : (
         <div className="onboarding-fields">
-          <label>Your neighborhood<input type="text" value={city} onChange={(event) => setCity(event.target.value)} /></label>
+          <DistrictSelect label="Your district" name="city" value={city} onChange={setCity} />
           <fieldset className="category-fieldset"><legend>What do you like to find?</legend><div className="choice-chips">{categoryChoices.map((category) => <button key={category} type="button" className={categories.includes(category) ? 'chip is-selected' : 'chip'} onClick={() => setCategories(categories.includes(category) ? categories.filter((item) => item !== category) : [...categories, category])}>{categories.includes(category) && <Check size={13} />}{category}</button>)}</div></fieldset>
-          <label>How far would you travel? <span className="range-value">{distance} miles</span><input type="range" min="1" max="10" value={distance} onChange={(event) => setDistance(event.target.value)} /></label>
+          <label>How far would you travel? <span className="range-value">{distance} km</span><input type="range" min="1" max="10" value={distance} onChange={(event) => setDistance(event.target.value)} /></label>
           <label className="check-label notification-check"><input type="checkbox" checked={notify} onChange={(event) => setNotify(event.target.checked)} /> Let me know when new surplus is nearby</label>
         </div>
       )}
@@ -208,7 +208,7 @@ export function OnboardingPage() {
 }
 
 function AuthFrame({ children, title, subtitle, wide = false }) {
-  return <div className="auth-page"><PublicNav /><main className={`auth-main${wide ? ' auth-main--wide' : ''}`}><Link className="back-link" to="/"><ArrowRight size={15} className="back-arrow" /> Back to LastBite</Link><section className="auth-panel"><div className="auth-panel-aside"><span className="auth-leaf"><Leaf size={22} /></span><p>Good food<br />is worth finding.</p><div className="auth-aside-bottom"><span>Sample marketplace</span><span>Oakview neighborhood</span></div></div><div className="auth-content"><Brand compact /><h1>{title}</h1><p className="auth-subtitle">{subtitle}</p>{children}</div></section></main><PublicFooter /></div>
+  return <div className="auth-page"><PublicNav /><main className={`auth-main${wide ? ' auth-main--wide' : ''}`}><Link className="back-link" to="/"><ArrowRight size={15} className="back-arrow" /> Back to LastBite</Link><section className="auth-panel"><div className="auth-panel-aside"><span className="auth-leaf"><Leaf size={22} /></span><p>Good food<br />is worth finding.</p><div className="auth-aside-bottom"><span>Sample marketplace</span><span>Coimbatore neighborhood</span></div></div><div className="auth-content"><Brand compact /><h1>{title}</h1><p className="auth-subtitle">{subtitle}</p>{children}</div></section></main><PublicFooter /></div>
 }
 
 export function PublicBrowsePage() {
@@ -223,4 +223,9 @@ export function LegalPlaceholderPage() {
   const { document } = useParams()
   const isPrivacy = document === 'privacy'
   return <div className="public-page"><PublicNav /><main className="legal-placeholder"><span className="section-eyebrow">LastBite · Demo</span><h1>{isPrivacy ? 'Privacy notice' : 'Terms of use'}</h1><p>This prototype does not collect or transmit account information. Sign-in, reservations, and preferences are stored only in this browser for demonstration. Production terms and privacy details will be added before launch.</p><Link className="button button--green" to="/get-started">Get started <ArrowRight size={16} /></Link></main><PublicFooter /></div>
+}
+
+function DistrictSelect({ label, name, value, onChange, defaultValue = DEFAULT_CITY, required = true }) {
+  const controlProps = value === undefined ? { defaultValue } : { value, onChange: (event) => onChange(event.target.value) }
+  return <label>{label}<select name={name} required={required} {...controlProps}>{TAMIL_NADU_DISTRICTS.map((district) => <option key={district} value={district}>{district}</option>)}</select></label>
 }

@@ -8,7 +8,7 @@ Responsive public, shopper, and local-shop frontend. Public visitors understand 
 
 THESIS: Make the last-hour food shelf feel like a useful neighborhood marketplace, not a generic sustainability dashboard. Show the real transaction: nearby surplus, clear savings, a pickup window, and collection.
 
-OWN-WORLD: Leaf green carries the working shell and selected actions; white keeps listings legible; warm cream and charcoal set a local-market tone; amber marks time-sensitive pickup and discount states. Food photography supplies the color and specificity. Price tags carry one repeated market cue.
+OWN-WORLD: Leaf green carries the working shell and selected actions; white keeps listings legible; warm cream and charcoal set a local-market tone; amber marks time-sensitive pickup and discount states. The sample market is set across Tamil Nadu districts, with local food photography and INR prices. Price tags carry one repeated market cue.
 
 STORY: A shopper sees nearby food and pickup timing, compares value, reserves a quantity, and collects it. A shop sees reservations and can mark them ready or collected. Sample impact is always labeled.
 

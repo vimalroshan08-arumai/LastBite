@@ -74,10 +74,16 @@ src/
 		AppContext.jsx        Local app state and persistence
 		appContext.js         Context definition
 		useApp.js             Shared state hook
+	utils/
+		currency.js           en-IN rupee formatting
 	App.css                 Components, pages, responsive rules
 	index.css               Design tokens and global styles
 	main.jsx                React entry point
 ```
+
+## Currency and location
+
+Listings, order totals, savings, shop revenue, and CSV reports use Indian rupees (INR) with Indian number formatting. Sample listings cover Coimbatore, Chennai, Madurai, Tirunelveli, Salem, and Thanjavur. The district picker scopes nearby results; “All Tamil Nadu” shows the full sample set. District distances are illustrative, not live routing data.
 
 ## Design system
 

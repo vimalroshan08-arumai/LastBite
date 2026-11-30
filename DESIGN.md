@@ -56,4 +56,4 @@ Semantic landmarks and headings, labeled inputs, keyboard-operable controls, vis
 
 ## Data integrity
 
-Oakview shops, listings, prices, reservations, and impact values are synthetic. CO2e values are illustrative only and must not be presented as verified measurements.
+Sample shops and food listings represent Coimbatore, Chennai, Madurai, Tirunelveli, Salem, and Thanjavur. Prices and order totals use Indian rupees (INR). Districts and kilometre distances are demonstration data, not live shop locations or routing. CO2e values are illustrative only and must not be presented as verified measurements.
