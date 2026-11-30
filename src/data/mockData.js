@@ -1,3 +1,5 @@
+import { TAMIL_NADU_EXTRA_LISTINGS } from './tamilNaduListings.js'
+
 export const DEFAULT_CITY = 'Coimbatore'
 export const DEFAULT_DISTRICT = 'Coimbatore'
 export const DEFAULT_STATE = 'Tamil Nadu'
@@ -8,7 +10,7 @@ export const TAMIL_NADU_DISTRICTS = ['Coimbatore', 'Chennai', 'Madurai', 'Tirune
 
 export const CATEGORIES = ['All food', 'Bakery', 'Produce', 'Prepared meals', 'Dairy', 'Pantry', 'Sweets']
 
-export const INITIAL_LISTINGS = [
+const BASE_LISTINGS = [
   {
     id: 'list-101',
     name: 'Kongunadu ragi dosa batter & podi pack',
@@ -182,6 +184,32 @@ export const INITIAL_LISTINGS = [
   },
 ]
 
+const RESERVED_SAMPLE_ORDERS = TAMIL_NADU_EXTRA_LISTINGS.slice(0, 20).map((listing, index) => ({
+  id: `LB-TN-${String(index + 1).padStart(3, '0')}`,
+  listingId: listing.id,
+  itemName: listing.name,
+  shopName: listing.shopName,
+  shopArea: listing.shopArea,
+  district: listing.district,
+  image: listing.image,
+  quantity: 1,
+  price: listing.price,
+  savings: listing.originalPrice - listing.price,
+  pickupWindow: listing.pickupWindow,
+  code: String(410000 + index),
+  status: 'Reserved',
+  date: 'Today',
+  sample: true,
+}))
+
+const reservedListingIds = new Set(RESERVED_SAMPLE_ORDERS.map((order) => order.listingId))
+
+export const INITIAL_LISTINGS = [...BASE_LISTINGS, ...TAMIL_NADU_EXTRA_LISTINGS].map((listing) => (
+  reservedListingIds.has(listing.id)
+    ? { ...listing, quantity: Math.max(0, listing.quantity - 1) }
+    : listing
+))
+
 export const INITIAL_ORDERS = [
   {
     id: 'LB-240518',
@@ -217,6 +245,7 @@ export const INITIAL_ORDERS = [
     date: 'Yesterday',
     sample: true,
   },
+  ...RESERVED_SAMPLE_ORDERS,
 ]
 
 export const SAMPLE_IMPACT = {

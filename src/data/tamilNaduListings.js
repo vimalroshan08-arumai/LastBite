@@ -1,0 +1,76 @@
+const shopByDistrict = {
+  Coimbatore: { shopName: 'Coimbatore Millet Bakery', shopArea: 'RS Puram' },
+  Chennai: { shopName: 'Koyambedu Market Greens', shopArea: 'Koyambedu' },
+  Madurai: { shopName: 'Madurai Mess Kitchen', shopArea: 'Anna Nagar' },
+  Tirunelveli: { shopName: 'Nellai Sweets Corner', shopArea: 'Tirunelveli Junction' },
+  Salem: { shopName: 'Salem Uzhavar Sandhai', shopArea: 'Fairlands' },
+  Thanjavur: { shopName: 'Kaveri Dairy Corner', shopArea: 'Kumbakonam' },
+}
+
+const images = {
+  produce: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=960&q=85',
+  greens: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=960&q=85',
+  meals: 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=960&q=85',
+  bakery: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=960&q=85',
+  sweets: 'https://images.unsplash.com/photo-1625398407796-82650a8c135f?auto=format&fit=crop&w=960&q=85',
+  dairy: 'https://images.unsplash.com/photo-1486297678162-eb2a19b0a32d?auto=format&fit=crop&w=960&q=85',
+}
+
+function listing(data) {
+  const shop = shopByDistrict[data.district]
+  return {
+    ...data,
+    shopName: data.shopName || shop.shopName,
+    shopArea: data.shopArea || shop.shopArea,
+    distance: data.distance ?? 1.2,
+    quantity: data.quantity ?? 4,
+    pickupWindow: data.pickupWindow || 'Today, 4:00–6:00 PM',
+    ingredients: data.ingredients || 'Seasonal ingredients; contents may vary by batch.',
+    allergens: data.allergens || 'Ask the shop about allergens before collection.',
+    image: data.image || images[data.imageType || 'meals'],
+    status: 'Active',
+  }
+}
+
+export const TAMIL_NADU_EXTRA_LISTINGS = [
+  listing({ id: 'list-110', district: 'Coimbatore', shopName: 'RS Puram Uzhavar Sandhai', name: 'Tomato, brinjal & drumstick sambar kit', category: 'Produce', originalPrice: 260, price: 179, expiryHours: 3, description: 'A 1 kg vegetable kit with tomatoes, brinjal, drumstick, and curry leaves for sambar.', imageType: 'produce' }),
+  listing({ id: 'list-111', district: 'Coimbatore', name: 'Kambu koozh & onion chutney set', category: 'Prepared meals', originalPrice: 220, price: 149, expiryHours: 4, description: 'Two chilled servings of pearl millet koozh with shallot chutney and green chilli.', imageType: 'meals' }),
+  listing({ id: 'list-112', district: 'Coimbatore', shopName: 'RS Puram Uzhavar Sandhai', name: 'Kovai drumstick leaves & greens bag', category: 'Produce', originalPrice: 180, price: 119, expiryHours: 3, description: 'About 500 g of murungai keerai, spinach, and curry leaves from the morning market.', imageType: 'greens' }),
+  listing({ id: 'list-113', district: 'Coimbatore', name: 'Coconut bun & butter biscuit box', category: 'Bakery', originalPrice: 240, price: 169, expiryHours: 4, description: 'Four coconut buns and a small pack of bakery butter biscuits, baked today.', allergens: 'Contains wheat and dairy.', imageType: 'bakery' }),
+  listing({ id: 'list-114', district: 'Coimbatore', name: 'Lemon rice, poriyal & appalam meal', category: 'Prepared meals', originalPrice: 260, price: 179, expiryHours: 4, description: 'A single-serve lemon rice meal with seasonal poriyal and two appalams.', allergens: 'Contains peanuts and sesame.', imageType: 'meals' }),
+  listing({ id: 'list-115', district: 'Coimbatore', name: 'Kongu puli kuzhambu cooking kit', category: 'Pantry', originalPrice: 200, price: 139, expiryHours: 5, description: 'A ready-to-cook tamarind gravy kit with spice mix and dried sundakkai.', imageType: 'meals' }),
+  listing({ id: 'list-116', district: 'Coimbatore', shopName: 'Pollachi Fresh Market', shopArea: 'Gandhipuram', name: 'Pollachi banana & lime bag', category: 'Produce', originalPrice: 240, price: 159, expiryHours: 3, description: 'A small bunch of nendran bananas with fresh limes from Pollachi.', imageType: 'produce' }),
+  listing({ id: 'list-117', district: 'Coimbatore', name: 'Kongu thattai & murukku snack box', category: 'Pantry', originalPrice: 280, price: 199, expiryHours: 4, description: 'A 300 g savoury snack box with thattai and hand-pressed murukku.', allergens: 'Contains rice flour, urad dal, and sesame.', imageType: 'bakery' }),
+  listing({ id: 'list-118', district: 'Chennai', name: 'Kanchipuram idli & podi breakfast pack', category: 'Prepared meals', originalPrice: 280, price: 189, expiryHours: 3, description: 'Four peppery Kanchipuram-style idlis with gingelly podi and chutney.', allergens: 'Contains sesame and lentils.', imageType: 'meals' }),
+  listing({ id: 'list-119', district: 'Chennai', name: 'Marina sundal & bajji evening pack', category: 'Prepared meals', originalPrice: 210, price: 149, expiryHours: 2, description: 'A snack pack of kondakadalai sundal and two vegetable bajjis.', allergens: 'Contains chickpeas and wheat. Ask about shared-kitchen allergens.', imageType: 'meals' }),
+  listing({ id: 'list-120', district: 'Chennai', name: 'Koyambedu spinach & okra basket', category: 'Produce', originalPrice: 290, price: 199, expiryHours: 4, description: 'About 1 kg of fresh spinach, okra, tomatoes, and shallots from Koyambedu.', imageType: 'greens' }),
+  listing({ id: 'list-121', district: 'Chennai', name: 'Mylapore filter coffee decoction', category: 'Pantry', originalPrice: 260, price: 179, expiryHours: 6, description: 'A chilled 500 ml bottle of strong filter coffee decoction for several cups.', allergens: 'Contains coffee and chicory.', imageType: 'bakery' }),
+  listing({ id: 'list-122', district: 'Chennai', shopName: 'Adyar Oven & Cafe', shopArea: 'Adyar', name: 'Adyar masala bun & veg puff box', category: 'Bakery', originalPrice: 260, price: 179, expiryHours: 4, description: 'Two masala buns and two vegetable puffs from today’s bakery counter.', allergens: 'Contains wheat and dairy.', imageType: 'bakery' }),
+  listing({ id: 'list-123', district: 'Chennai', shopName: 'Mylapore Tiffin Club', shopArea: 'Mylapore', name: 'Tomato rice & potato roast meal', category: 'Prepared meals', originalPrice: 250, price: 169, expiryHours: 3, description: 'A single-serve tomato rice meal with a side of potato roast.', allergens: 'May contain peanuts and mustard.', imageType: 'meals' }),
+  listing({ id: 'list-124', district: 'Chennai', shopName: 'Triplicane Sweet Stall', shopArea: 'Triplicane', name: 'Rose milk & badam halwa duo', category: 'Sweets', originalPrice: 300, price: 199, expiryHours: 4, description: 'A chilled rose milk and a 150 g portion of badam halwa.', allergens: 'Contains dairy and almonds.', imageType: 'sweets' }),
+  listing({ id: 'list-125', district: 'Madurai', name: 'Madurai jigarthanda two-bottle pack', category: 'Sweets', originalPrice: 320, price: 219, expiryHours: 3, description: 'Two chilled servings of jigarthanda made with milk, nannari syrup, and badam pisin.', allergens: 'Contains dairy and almonds.', imageType: 'sweets' }),
+  listing({ id: 'list-126', district: 'Madurai', name: 'Paruthi paal evening drink pack', category: 'Prepared meals', originalPrice: 220, price: 149, expiryHours: 3, description: 'Two 250 ml bottles of Madurai-style cottonseed milk with jaggery and spices.', allergens: 'Contains coconut. Ask the shop about shared-kitchen allergens.', imageType: 'sweets' }),
+  listing({ id: 'list-127', district: 'Madurai', name: 'Banana-leaf meals & poriyal duo', category: 'Prepared meals', originalPrice: 300, price: 209, expiryHours: 3, description: 'Two vegetarian meals with rice, sambar, rasam, poriyal, and appalam.', allergens: 'Contains peanuts and sesame.', imageType: 'meals' }),
+  listing({ id: 'list-128', district: 'Madurai', name: 'Kuzhi paniyaram & kara chutney pack', category: 'Prepared meals', originalPrice: 220, price: 149, expiryHours: 4, description: 'Eight soft kuzhi paniyaram with a tangy tomato kara chutney.', allergens: 'Contains rice and lentils.', imageType: 'meals' }),
+  listing({ id: 'list-129', district: 'Madurai', name: 'Puli kuzhambu & rice supper kit', category: 'Prepared meals', originalPrice: 260, price: 179, expiryHours: 3, description: 'A single-serve tamarind kuzhambu meal with rice and cabbage poriyal.', allergens: 'May contain mustard and sesame.', imageType: 'meals' }),
+  listing({ id: 'list-130', district: 'Madurai', name: 'Kavuni arisi payasam kit', category: 'Sweets', originalPrice: 280, price: 189, expiryHours: 5, description: 'A 400 g chilled black rice payasam, slow-cooked with coconut milk and jaggery.', allergens: 'Contains coconut.', imageType: 'sweets' }),
+  listing({ id: 'list-131', district: 'Madurai', name: 'Kadalai mittai & sesame sweet box', category: 'Sweets', originalPrice: 240, price: 159, expiryHours: 6, description: 'A 250 g box of peanut brittle and sesame-jaggery balls.', allergens: 'Contains peanuts and sesame.', imageType: 'sweets' }),
+  listing({ id: 'list-132', district: 'Tirunelveli', name: 'Sodhi & idiyappam supper set', category: 'Prepared meals', originalPrice: 280, price: 189, expiryHours: 3, description: 'A single-serve idiyappam set with coconut-milk sodhi and potato sides.', allergens: 'Contains coconut.', imageType: 'meals' }),
+  listing({ id: 'list-133', district: 'Tirunelveli', name: 'Nellai halwa 200 g gift pack', category: 'Sweets', originalPrice: 300, price: 199, expiryHours: 5, description: 'A 200 g box of wheat halwa from the day’s sweet batch.', allergens: 'Contains wheat and ghee.', imageType: 'sweets' }),
+  listing({ id: 'list-134', district: 'Tirunelveli', name: 'Ulundhu kali and palm jaggery cup', category: 'Sweets', originalPrice: 220, price: 149, expiryHours: 3, description: 'Two small portions of ulundhu kali made with urad dal, gingelly oil, and palm jaggery.', allergens: 'Contains sesame and lentils.', imageType: 'sweets' }),
+  listing({ id: 'list-135', district: 'Tirunelveli', name: 'Narthangai pickle & rice mix kit', category: 'Pantry', originalPrice: 190, price: 129, expiryHours: 7, description: 'A 250 g jar of citrus narthangai pickle with a small pack of tamarind rice mix.', allergens: 'May contain sesame and mustard.', imageType: 'produce' }),
+  listing({ id: 'list-136', district: 'Tirunelveli', name: 'Karupatti paniyaram snack box', category: 'Prepared meals', originalPrice: 230, price: 159, expiryHours: 3, description: 'Eight paniyaram sweetened with karupatti palm jaggery.', ingredients: 'Rice, urad dal, palm jaggery, cardamom, and coconut.', allergens: 'Contains coconut and lentils.', imageType: 'meals' }),
+  listing({ id: 'list-137', district: 'Tirunelveli', name: 'Palmyra fruit & banana basket', category: 'Produce', originalPrice: 250, price: 169, expiryHours: 4, description: 'A small seasonal basket of nungu palmyra fruit and local bananas.', ingredients: 'Seasonal palmyra fruit and bananas.', allergens: 'No declared allergens.', imageType: 'produce' }),
+  listing({ id: 'list-138', district: 'Salem', name: 'Salem banana & guava fruit bag', category: 'Produce', originalPrice: 260, price: 179, expiryHours: 4, description: 'A 1 kg fruit bag with local bananas and guavas from the morning market.', ingredients: 'Bananas and guavas.', allergens: 'No declared allergens. Wash fruit before eating.', imageType: 'produce' }),
+  listing({ id: 'list-139', district: 'Salem', name: 'Tapioca chips & sago vathal pack', category: 'Pantry', originalPrice: 220, price: 149, expiryHours: 7, description: 'A 300 g snack pack of tapioca chips and sun-dried sago vathal.', ingredients: 'Tapioca, sago, chilli, salt, and oil.', allergens: 'May contain traces of groundnut.', imageType: 'bakery' }),
+  listing({ id: 'list-140', district: 'Salem', name: 'Kollu rasam & rice combo', category: 'Prepared meals', originalPrice: 240, price: 169, expiryHours: 3, description: 'Horse-gram rasam with rice and a small serving of beans poriyal.', ingredients: 'Horse gram, rice, tomato, pepper, cumin, and curry leaves.', allergens: 'Contains legumes and mustard.', imageType: 'meals' }),
+  listing({ id: 'list-141', district: 'Salem', name: 'Keerai kootu & red rice meal', category: 'Prepared meals', originalPrice: 260, price: 179, expiryHours: 3, description: 'A single-serve keerai kootu meal with red rice and appalam.', allergens: 'Contains lentils and may contain sesame.', imageType: 'meals' }),
+  listing({ id: 'list-142', district: 'Salem', name: 'Salem ragi adai batter pack', category: 'Pantry', originalPrice: 210, price: 149, expiryHours: 5, description: 'A 750 g ready-to-cook ragi adai batter with onion and curry leaves.', ingredients: 'Ragi, rice, onion, chilli, and curry leaves.', allergens: 'Made in a kitchen handling sesame.', imageType: 'produce' }),
+  listing({ id: 'list-143', district: 'Salem', name: 'Carrot, beans & cabbage basket', category: 'Produce', originalPrice: 240, price: 169, expiryHours: 3, description: 'A 1.2 kg kitchen basket of carrots, beans, cabbage, and tomatoes.', ingredients: 'Seasonal vegetables; contents vary by day.', allergens: 'No declared allergens. Wash produce before use.', imageType: 'greens' }),
+  listing({ id: 'list-144', district: 'Thanjavur', name: 'Kumbakonam degree coffee decoction', category: 'Pantry', originalPrice: 280, price: 199, expiryHours: 6, description: 'A 500 ml chilled bottle of strong degree coffee decoction for several cups.', ingredients: 'Coffee, chicory, and water.', allergens: 'Contains coffee and chicory.', imageType: 'bakery' }),
+  listing({ id: 'list-145', district: 'Thanjavur', name: 'Thanjavur kadappa & idli supper', category: 'Prepared meals', originalPrice: 270, price: 189, expiryHours: 3, description: 'Four idlis with a bowl of Thanjavur-style potato kadappa.', allergens: 'Contains lentils and coconut.', imageType: 'meals' }),
+  listing({ id: 'list-146', district: 'Thanjavur', name: 'Brinjal puli kuzhambu cooking kit', category: 'Pantry', originalPrice: 220, price: 149, expiryHours: 5, description: 'A ready-to-cook tamarind gravy kit with brinjal and freshly ground masala.', allergens: 'May contain mustard and sesame.', imageType: 'produce' }),
+  listing({ id: 'list-147', district: 'Thanjavur', name: 'Cauvery delta banana-leaf meal', category: 'Prepared meals', originalPrice: 320, price: 229, expiryHours: 3, description: 'A vegetarian rice meal with sambar, rasam, kootu, poriyal, and appalam.', allergens: 'May contain peanuts and sesame.', imageType: 'meals' }),
+  listing({ id: 'list-148', district: 'Thanjavur', name: 'Cauvery delta keerai & greens bag', category: 'Produce', originalPrice: 200, price: 139, expiryHours: 2, description: 'About 600 g of local greens, curry leaves, and seasonal vegetables.', ingredients: 'Seasonal greens and vegetables; contents vary by day.', allergens: 'No declared allergens. Wash produce before use.', imageType: 'greens' }),
+  listing({ id: 'list-149', district: 'Thanjavur', name: 'Ellu urundai & adhirasam box', category: 'Sweets', originalPrice: 240, price: 169, expiryHours: 5, description: 'A 250 g box of sesame-jaggery balls and traditional adhirasam.', ingredients: 'Sesame, jaggery, rice flour, and ghee.', allergens: 'Contains sesame and dairy.', imageType: 'sweets' }),
+]
