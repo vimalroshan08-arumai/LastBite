@@ -57,7 +57,7 @@ function WorkspaceLayout({ role }) {
       toast.success('You’ve signed out.')
       navigate('/')
     } catch (error) {
-      toast.error(`Signed out locally, but the session could not be revoked: ${error.message}`)
+      toast.error(`The local view signed out, but the server session could not be revoked: ${error.message}`)
       navigate('/')
     }
   }

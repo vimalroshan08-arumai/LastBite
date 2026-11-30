@@ -64,6 +64,7 @@ async function bootstrap() {
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swaggerConfig));
 
   await app.listen(Number(process.env.PORT || 3000), '0.0.0.0');
+  app.enableShutdownHooks();
 }
 
 void bootstrap();

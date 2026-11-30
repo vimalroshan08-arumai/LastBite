@@ -40,7 +40,7 @@ function PublicFooter() {
         <div className="footer-column"><strong>Help</strong><a href="mailto:hello@lastbite.example">Contact</a><a href="mailto:help@lastbite.example">Help centre</a><Link to="/admin">Platform status</Link></div>
         <div className="footer-column"><strong>Good to know</strong><Link to="/legal/terms">Terms</Link><Link to="/legal/privacy">Privacy</Link><a href="https://www.instagram.com/" target="_blank" rel="noreferrer">Instagram <ArrowUpRight size={13} /></a></div>
       </div>
-      <div className="footer-bottom"><span>© 2026 LastBite. Demo marketplace.</span><span>Sample data only · Impact estimates are illustrative.</span><a href="https://unsplash.com" target="_blank" rel="noreferrer">Food photography via Unsplash</a></div>
+      <div className="footer-bottom"><span>© 2026 LastBite.</span><span>Impact estimates are illustrative.</span><a href="https://unsplash.com" target="_blank" rel="noreferrer">Food photography via Unsplash</a></div>
     </footer>
   )
 }
@@ -56,7 +56,7 @@ export function LandingPage() {
             <h1>Good food.<br /><span>One more chance.</span></h1>
             <p className="hero-copy">Find the lovely things local shops have left at the end of the day. Reserve for less, pick up nearby, and help good food find a table.</p>
             <div className="hero-actions"><Link className="button button--lime" to="/browse">Explore food <ArrowRight size={17} /></Link><Link className="button button--outline-light" to="/get-started">Get started <ArrowUpRight size={16} /></Link></div>
-            <div className="hero-footnote"><span className="hero-footnote-dot" /> Fresh finds in Tamil Nadu <span className="hero-footnote-divider">·</span> Sample marketplace</div>
+            <div className="hero-footnote"><span className="hero-footnote-dot" /> Fresh finds in Tamil Nadu <span className="hero-footnote-divider">·</span> Local surplus marketplace</div>
           </div>
           <div className="hero-photo-credit">Seasonal market produce</div>
           <a className="hero-scroll" href="#how-it-works"><ArrowDown size={16} /> Scroll to see how</a>
@@ -154,7 +154,7 @@ export function SignInPage() {
     })
 
     return () => { cancelled = true }
-  }, [googleLogin, navigate, role])
+  }, [googleLogin, location.state?.from, navigate, role])
 
   async function submit(event) {
     event.preventDefault()
@@ -341,7 +341,7 @@ export function OnboardingPage() {
 }
 
 function AuthFrame({ children, title, subtitle, wide = false }) {
-  return <div className="auth-page"><PublicNav /><main className={`auth-main${wide ? ' auth-main--wide' : ''}`}><Link className="back-link" to="/"><ArrowRight size={15} className="back-arrow" /> Back to LastBite</Link><section className="auth-panel"><div className="auth-panel-aside"><span className="auth-leaf"><Leaf size={22} /></span><p>Good food<br />is worth finding.</p><div className="auth-aside-bottom"><span>Sample marketplace</span><span>Coimbatore neighborhood</span></div></div><div className="auth-content"><Brand compact /><h1>{title}</h1><p className="auth-subtitle">{subtitle}</p>{children}</div></section></main><PublicFooter /></div>
+  return <div className="auth-page"><PublicNav /><main className={`auth-main${wide ? ' auth-main--wide' : ''}`}><Link className="back-link" to="/"><ArrowRight size={15} className="back-arrow" /> Back to LastBite</Link><section className="auth-panel"><div className="auth-panel-aside"><span className="auth-leaf"><Leaf size={22} /></span><p>Good food<br />is worth finding.</p><div className="auth-aside-bottom"><span>Local surplus marketplace</span><span>Coimbatore neighborhood</span></div></div><div className="auth-content"><Brand compact /><h1>{title}</h1><p className="auth-subtitle">{subtitle}</p>{children}</div></section></main><PublicFooter /></div>
 }
 
 export function PublicBrowsePage() {

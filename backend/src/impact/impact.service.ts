@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, UserRole } from '@prisma/client';
-import type { AuthenticatedUser } from '../shared/auth.types';
-import { PrismaService } from '../prisma/prisma.service';
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { Prisma, UserRole } from "@prisma/client";
+import type { AuthenticatedUser } from "../shared/auth.types";
+import { PrismaService } from "../prisma/prisma.service";
 
 @Injectable()
 export class ImpactService {
@@ -22,15 +22,24 @@ export class ImpactService {
       co2Kg: Number(aggregate._sum.co2eAvoidedKg ?? 0),
       rescuedOrders: count,
       estimated: true,
-      estimateDisclaimer: 'Environmental values are configurable estimates, not scientifically verified results.',
+      estimateDisclaimer:
+        "Environmental values are configurable estimates, not scientifically verified results.",
     };
   }
 
   async monthly(user: AuthenticatedUser, months = 6) {
     const since = new Date();
     since.setMonth(since.getMonth() - Math.min(24, Math.max(1, months)));
-    const rows = user.role === UserRole.SHOPPER
-      ? await this.prisma.$queryRaw<Array<{ month: Date; food: Prisma.Decimal; savings: Prisma.Decimal; co2: Prisma.Decimal }>>`
+    const rows =
+      user.role === UserRole.SHOPPER
+        ? await this.prisma.$queryRaw<
+            Array<{
+              month: Date;
+              food: Prisma.Decimal;
+              savings: Prisma.Decimal;
+              co2: Prisma.Decimal;
+            }>
+          >`
           SELECT date_trunc('month', "createdAt") AS month,
             SUM("foodWeightKg") AS food,
             SUM("moneySaved") AS savings,
@@ -40,7 +49,14 @@ export class ImpactService {
           GROUP BY date_trunc('month', "createdAt")
           ORDER BY month ASC
         `
-      : await this.prisma.$queryRaw<Array<{ month: Date; food: Prisma.Decimal; savings: Prisma.Decimal; co2: Prisma.Decimal }>>`
+        : await this.prisma.$queryRaw<
+            Array<{
+              month: Date;
+              food: Prisma.Decimal;
+              savings: Prisma.Decimal;
+              co2: Prisma.Decimal;
+            }>
+          >`
           SELECT date_trunc('month', "createdAt") AS month,
             SUM("foodWeightKg") AS food,
             SUM("moneySaved") AS savings,
@@ -71,15 +87,20 @@ export class ImpactService {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
       take: Math.min(50, Math.max(1, limit)),
     });
     return records.map((record) => ({
       id: record.id,
       reservationId: record.reservation.publicId,
-      itemName: record.reservation.items.map((item) => item.listingName).join(', '),
+      itemName: record.reservation.items
+        .map((item) => item.listingName)
+        .join(", "),
       shopName: record.reservation.shop.name,
-      quantity: record.reservation.items.reduce((sum, item) => sum + item.quantity, 0),
+      quantity: record.reservation.items.reduce(
+        (sum, item) => sum + item.quantity,
+        0,
+      ),
       foodKg: Number(record.foodWeightKg),
       moneySaved: Number(record.moneySaved),
       co2Kg: Number(record.co2eAvoidedKg),
@@ -108,21 +129,104 @@ export class ImpactService {
         totals.set(category, (totals.get(category) ?? 0) + weight);
       }
     }
-    return [...totals.entries()].map(([category, foodKg]) => ({ category, foodKg, estimated: true }));
+    return [...totals.entries()].map(([category, foodKg]) => ({
+      category,
+      foodKg,
+      estimated: true,
+    }));
   }
 
-  exportPlaceholder() {
+  async weekly(user: AuthenticatedUser, weeks = 8) {
+    const clamped = Math.min(52, Math.max(1, weeks));
+    const since = new Date();
+    since.setDate(since.getDate() - clamped * 7);
+    const where = await this.ownerFilter(user);
+    const records = await this.prisma.impactRecord.findMany({
+      where,
+      select: {
+        createdAt: true,
+        foodWeightKg: true,
+        moneySaved: true,
+        co2eAvoidedKg: true,
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    const buckets = new Map<
+      string,
+      { week: string; food: number; savings: number; co2: number }
+    >();
+    for (const record of records) {
+      if (record.createdAt < since) continue;
+      const monday = new Date(record.createdAt);
+      monday.setUTCHours(0, 0, 0, 0);
+      monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+      const key = monday.toISOString().slice(0, 10);
+      const bucket = buckets.get(key) || {
+        week: key,
+        food: 0,
+        savings: 0,
+        co2: 0,
+      };
+      bucket.food += Number(record.foodWeightKg);
+      bucket.savings += Number(record.moneySaved);
+      bucket.co2 += Number(record.co2eAvoidedKg);
+      buckets.set(key, bucket);
+    }
+    return [...buckets.values()].map((bucket) => ({
+      ...bucket,
+      estimated: true,
+    }));
+  }
+
+  async exportReport(user: AuthenticatedUser) {
+    const [summary, monthly, recent] = await Promise.all([
+      this.summary(user),
+      this.monthly(user, 12),
+      this.recent(user, 50),
+    ]);
     return {
-      status: 'planned',
-      message: 'Impact exports are not generated yet.',
+      format: "csv",
+      filename: `lastbite-impact-${new Date().toISOString().slice(0, 10)}.csv`,
+      csv: [
+        ["Metric", "Value", "Estimated"],
+        ["Food rescued (kg)", summary.foodKg, "true"],
+        ["Money saved (INR)", summary.moneySaved, "true"],
+        ["CO2e avoided (kg)", summary.co2Kg, "true"],
+        ["Completed reservations", summary.rescuedOrders, "true"],
+        [],
+        ["Month", "Food rescued (kg)", "Savings (INR)", "CO2e avoided (kg)"],
+        ...monthly.map((row) => [row.month, row.food, row.savings, row.co2]),
+        [],
+        ["Recent reservation", "Shop", "Food", "Quantity", "Created at"],
+        ...recent.map((row) => [
+          row.reservationId,
+          row.shopName,
+          row.itemName,
+          row.quantity,
+          row.createdAt.toISOString(),
+        ]),
+      ]
+        .map((row) =>
+          row
+            .map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`)
+            .join(","),
+        )
+        .join("\n"),
+      disclaimer:
+        "Environmental values are configurable estimates, not scientifically verified results.",
     };
   }
 
-  private async ownerFilter(user: AuthenticatedUser): Promise<Prisma.ImpactRecordWhereInput> {
+  private async ownerFilter(
+    user: AuthenticatedUser,
+  ): Promise<Prisma.ImpactRecordWhereInput> {
     if (user.role === UserRole.SHOPPER) return { userId: user.id };
     if (user.role === UserRole.SHOP_OWNER) {
-      const shop = await this.prisma.shop.findUnique({ where: { userId: user.id }, select: { id: true } });
-      if (!shop) throw new NotFoundException('Shop profile was not found.');
+      const shop = await this.prisma.shop.findUnique({
+        where: { userId: user.id },
+        select: { id: true },
+      });
+      if (!shop) throw new NotFoundException("Shop profile was not found.");
       return { shopId: shop.id };
     }
     return {};

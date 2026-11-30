@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { AppProvider } from './state/AppContext.jsx'
 import { useApp } from './state/useApp.js'
@@ -92,6 +92,7 @@ function ApiErrorBanner() {
 
 function ReservationGuard() {
   const { user, ready } = useApp()
+  const location = useLocation()
   if (!ready) return <div className="chart-loading">Connecting to LastBite…</div>
   if (!user) return <Navigate to="/sign-in?role=shopper" replace state={{ from: location.pathname }} />
   if (user.role !== 'shopper') return <Navigate to="/shop" replace />

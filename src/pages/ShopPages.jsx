@@ -246,32 +246,73 @@ export function ShopOrdersPage() {
       toast.error(error.message || 'Order could not be updated.')
     }
   }
-  return <><div className="page-welcome"><div><span className="section-eyebrow">Shopper pickups</span><h1>Orders</h1><p>Confirm each collection and keep your shelf current.</p></div><span className="sample-label"><i /> SAMPLE ORDERS</span></div><div className="listing-manager-tools"><label><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by order, shopper, or food" /></label><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by order status"><option>All orders</option>{['Reserved', 'Ready for Pickup', 'Collected', 'Cancelled'].map((item) => <option key={item}>{item}</option>)}</select></div>{shopOrders.length ? <div className="shop-orders-list">{shopOrders.map((order) => <article className="shop-order-card" key={order.id}><img src={order.image} alt="" /><div className="shop-order-main"><span className="order-id">{order.id} · {order.date}</span><strong>{order.itemName}</strong><span>{order.quantity} item · {order.pickupWindow}</span><span className="shopper-name">Shopper: Ananya Rao <span className={`status-tag status-tag--${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span></span></div><div className="shop-order-code"><span>Collection code</span><strong>{order.code}</strong></div><div className="shop-order-actions">{order.status === 'Reserved' && <button className="button button--green button--small" onClick={() => updateOrder(order, 'Ready for Pickup')}>Mark ready <Check size={14} /></button>}{order.status === 'Ready for Pickup' && <button className="button button--green button--small" onClick={() => updateOrder(order, 'Collected')}>Confirm collection <PackageCheck size={14} /></button>}{['Reserved', 'Ready for Pickup'].includes(order.status) && <button className="link-button" onClick={() => { if (window.confirm('Cancel this pickup reservation?')) updateOrder(order, 'Cancelled') }}>Cancel order</button>}{order.status === 'Collected' && <span className="collection-done"><Check size={14} /> Collected</span>}</div></article>)}</div> : <div className="empty-state"><span><PackageCheck size={22} /></span><h2>No orders match</h2><p>Try a different status or search term. New reservations appear here.</p><button className="button button--green" onClick={() => { setStatus('All orders'); setQuery('') }}>Clear search</button></div>}</>
+  return <><div className="page-welcome"><div><span className="section-eyebrow">Shopper pickups</span><h1>Orders</h1><p>Confirm each collection and keep your shelf current.</p></div></div><div className="listing-manager-tools"><label><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by order, shopper, or food" /></label><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by order status"><option>All orders</option>{['Reserved', 'Ready for Pickup', 'Collected', 'Cancelled'].map((item) => <option key={item}>{item}</option>)}</select></div>{shopOrders.length ? <div className="shop-orders-list">{shopOrders.map((order) => <article className="shop-order-card" key={order.id}><img src={order.image} alt="" /><div className="shop-order-main"><span className="order-id">{order.id} · {order.date}</span><strong>{order.itemName}</strong><span>{order.quantity} item · {order.pickupWindow}</span><span className="shopper-name">Shopper: {order.shopperName || 'Shopper'} <span className={`status-tag status-tag--${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span></span></div><div className="shop-order-code"><span>Collection code</span><strong>{order.code}</strong></div><div className="shop-order-actions">{order.status === 'Reserved' && <button className="button button--green button--small" onClick={() => updateOrder(order, 'Ready for Pickup')}>Mark ready <Check size={14} /></button>}{order.status === 'Ready for Pickup' && <button className="button button--green button--small" onClick={() => updateOrder(order, 'Collected')}>Confirm collection <PackageCheck size={14} /></button>}{['Reserved', 'Ready for Pickup'].includes(order.status) && <button className="link-button" onClick={() => { if (window.confirm('Cancel this pickup reservation?')) updateOrder(order, 'Cancelled') }}>Cancel order</button>}{order.status === 'Collected' && <span className="collection-done"><Check size={14} /> Collected</span>}</div></article>)}</div> : <div className="empty-state"><span><PackageCheck size={22} /></span><h2>No orders match</h2><p>Try a different status or search term. New reservations appear here.</p><button className="button button--green" onClick={() => { setStatus('All orders'); setQuery('') }}>Clear search</button></div>}</>
 }
 
 function ShopImpactContent() {
-  const { orders, listings, impact, monthlyImpact } = useApp()
-  const SAMPLE_IMPACT = {
-    foodKg: impact?.foodKg || 0,
-    moneySaved: impact?.moneySaved || 0,
-    co2Kg: impact?.co2Kg || 0,
-    rescuedOrders: impact?.rescuedOrders || 0,
-    monthly: monthlyImpact,
+  const { listings, impact, monthlyImpact, recentImpact, exportImpact } = useApp()
+  const impactData = impact || { foodKg: 0, moneySaved: 0, co2Kg: 0, rescuedOrders: 0 }
+  const monthlyData = monthlyImpact.length ? monthlyImpact : []
+  async function downloadReport() {
+    try {
+      const report = await exportImpact()
+      const url = URL.createObjectURL(new Blob([report.csv], { type: 'text/csv;charset=utf-8' }))
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = report.filename
+      anchor.click()
+      URL.revokeObjectURL(url)
+      toast.success('Impact report downloaded.')
+    } catch (error) {
+      toast.error(error.message || 'Impact report could not be generated.')
+    }
   }
-  const collected = orders.filter((order) => order.status === 'Collected')
-  const sales = collected.reduce((sum, order) => sum + order.price, 0)
-  function downloadReport() {
-    const rows = [['Metric', 'Sample value'], ['Food rescued (kg)', SAMPLE_IMPACT.foodKg], ['Completed orders', collected.length + 3], ['Surplus sales (INR)', sales], ['Estimated CO2e avoided (kg)', SAMPLE_IMPACT.co2Kg]]
-    const content = rows.map((row) => row.join(',')).join('\n')
-    const url = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = 'lastbite-sample-impact.csv'
-    anchor.click()
-    URL.revokeObjectURL(url)
-    toast.success('Sample impact report downloaded.')
-  }
-  return <><div className="page-welcome"><div><span className="section-eyebrow">What your shop made possible</span><h1>Shop impact</h1><p>See how surplus turns into neighborhood pickups.</p></div><button className="button button--outline-dark" onClick={downloadReport}><ArrowDownToLine size={16} /> Download report</button></div><p className="sample-data-note sample-data-note--banner"><TriangleAlert size={15} /> All figures are sample data. CO₂e values are illustrative estimates, not verified calculations.</p><div className="shop-stat-grid shop-impact-stats"><ShopMetric label="Food rescued" value={`${SAMPLE_IMPACT.foodKg} kg`} note="sample total" icon={<Leaf size={18} />} /><ShopMetric label="Orders completed" value={collected.length + 3} note="sample activity" icon={<PackageCheck size={18} />} /><ShopMetric label="Surplus sales" value={formatINR(sales)} note="paid at collection" icon={<BadgePercent size={18} />} /><ShopMetric label="Estimated CO₂e avoided" value={`${SAMPLE_IMPACT.co2Kg} kg`} note="illustrative estimate" icon={<Leaf size={18} />} /></div><div className="shop-impact-grid"><section className="shop-panel"><div className="shop-panel-heading"><div><span className="section-eyebrow">Sample data</span><h2>Food rescued each month</h2></div><select aria-label="Impact report range" defaultValue="Last 6 months"><option>Last 6 months</option><option>This year</option></select></div><div className="impact-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={SAMPLE_IMPACT.monthly} margin={{ top: 10, right: 7, bottom: 0, left: -18 }}><defs><linearGradient id="shopImpactFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#78a76a" stopOpacity={0.28} /><stop offset="95%" stopColor="#78a76a" stopOpacity={0.02} /></linearGradient></defs><CartesianGrid stroke="#e9ece3" vertical={false} /><XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#858c81', fontSize: 11 }} /><YAxis axisLine={false} tickLine={false} tick={{ fill: '#858c81', fontSize: 11 }} unit=" kg" /><Tooltip formatter={(value) => [`${value} kg`, 'Food rescued']} contentStyle={{ borderRadius: 8, borderColor: '#e4e6dc' }} /><Area type="monotone" dataKey="food" stroke="#39734e" strokeWidth={2.5} fill="url(#shopImpactFill)" /></AreaChart></ResponsiveContainer></div></section><aside className="shop-panel shop-category-impact"><span className="section-eyebrow">Active sample listings</span><h2>Food on the shelf</h2>{['Bakery', 'Produce', 'Prepared meals', 'Dairy'].map((category, index) => <div className="category-impact-row" key={category}><span>{category}</span><div><i style={{ width: `${[78, 64, 46, 30][index]}%` }} /></div><strong>{listings.filter((listing) => listing.category === category).length}</strong></div>)}</aside></div><section className="shop-impact-recent"><div className="shop-panel-heading"><div><span className="section-eyebrow">Recent activity</span><h2>Latest good outcomes</h2></div><Link to="/shop/orders">View orders <ArrowRight size={14} /></Link></div>{collected.slice(0, 3).map((order) => <div className="recent-impact-row" key={order.id}><img src={order.image} alt="" /><div><strong>{order.itemName}</strong><span>{order.shopName} · {order.date}</span></div><span className="impact-kg">Collected</span></div>)}</section></>
+  return (
+    <>
+      <div className="page-welcome">
+        <div><span className="section-eyebrow">What your shop made possible</span><h1>Shop impact</h1><p>See how surplus turns into neighborhood pickups.</p></div>
+        <button className="button button--outline-dark" onClick={downloadReport}><ArrowDownToLine size={16} /> Download report</button>
+      </div>
+      <p className="sample-data-note sample-data-note--banner"><TriangleAlert size={15} /> CO₂e values are estimated from completed pickups and retained factors.</p>
+      <div className="shop-stat-grid shop-impact-stats">
+        <ShopMetric label="Food rescued" value={`${impactData.foodKg} kg`} note="estimated total" icon={<Leaf size={18} />} />
+        <ShopMetric label="Orders completed" value={impactData.rescuedOrders} note="completed pickups" icon={<PackageCheck size={18} />} />
+        <ShopMetric label="Surplus sales" value={formatINR(impactData.moneySaved)} note="money saved by shoppers" icon={<BadgePercent size={18} />} />
+        <ShopMetric label="Estimated CO₂e avoided" value={`${impactData.co2Kg} kg`} note="illustrative estimate" icon={<Leaf size={18} />} />
+      </div>
+      <div className="shop-impact-grid">
+        <section className="shop-panel">
+          <div className="shop-panel-heading"><div><span className="section-eyebrow">Estimated data</span><h2>Food rescued each month</h2></div></div>
+          <div className="impact-chart">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={monthlyData} margin={{ top: 10, right: 7, bottom: 0, left: -18 }}>
+                <defs><linearGradient id="shopImpactFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#78a76a" stopOpacity={0.28} /><stop offset="95%" stopColor="#78a76a" stopOpacity={0.02} /></linearGradient></defs>
+                <CartesianGrid stroke="#e9ece3" vertical={false} />
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#858c81', fontSize: 11 }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#858c81', fontSize: 11 }} unit=" kg" />
+                <Tooltip formatter={(value) => [`${value} kg`, 'Food rescued']} contentStyle={{ borderRadius: 8, borderColor: '#e4e6dc' }} />
+                <Area type="monotone" dataKey="food" stroke="#39734e" strokeWidth={2.5} fill="url(#shopImpactFill)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+        <aside className="shop-panel shop-category-impact">
+          <span className="section-eyebrow">Active listings</span><h2>Food on the shelf</h2>
+          {['Bakery', 'Produce', 'Prepared meals', 'Dairy'].map((category, index) => (
+            <div className="category-impact-row" key={category}><span>{category}</span><div><i style={{ width: `${[78, 64, 46, 30][index]}%` }} /></div><strong>{listings.filter((listing) => listing.category === category).length}</strong></div>
+          ))}
+        </aside>
+      </div>
+      <section className="shop-impact-recent">
+        <div className="shop-panel-heading"><div><span className="section-eyebrow">Recent activity</span><h2>Latest good outcomes</h2></div><Link to="/shop/orders">View orders <ArrowRight size={14} /></Link></div>
+        {recentImpact.length ? recentImpact.map((item) => (
+          <div className="recent-impact-row" key={item.id}>
+            <div><strong>{item.itemName}</strong><span>{item.shopName} · {new Date(item.createdAt).toLocaleDateString()}</span></div><span className="impact-kg">{item.foodKg} kg</span>
+          </div>
+        )) : <p className="shop-empty-line">Completed pickups will appear here.</p>}
+      </section>
+    </>
+  )
 }
 
 function ShopMetric({ label, value, note, icon }) {
@@ -351,5 +392,5 @@ export function AdminPlaceholderPage() {
 }
 
 export function ShopImpactPage() {
-  return <Suspense fallback={<div className="chart-loading">Loading sample chart…</div>}><ShopImpactContent /></Suspense>
+  return <Suspense fallback={<div className="chart-loading">Loading impact chart…</div>}><ShopImpactContent /></Suspense>
 }

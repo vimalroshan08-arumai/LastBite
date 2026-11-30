@@ -1,57 +1,71 @@
-import { PrismaClient, ListingStatus, ShopVerificationStatus, UserRole } from '@prisma/client';
-import { hash } from 'bcryptjs';
+import {
+  PrismaClient,
+  ListingStatus,
+  ShopVerificationStatus,
+  UserRole,
+} from "@prisma/client";
+import { hash } from "bcryptjs";
 
 const prisma = new PrismaClient();
 
 async function main() {
-  if (process.env.NODE_ENV === 'production' || process.env.SEED_DEMO_DATA !== 'true') {
-    throw new Error('Demo seeding requires SEED_DEMO_DATA=true in a non-production environment.');
+  if (
+    process.env.NODE_ENV === "production" ||
+    process.env.SEED_DEMO_DATA !== "true"
+  ) {
+    throw new Error(
+      "Demo seeding requires SEED_DEMO_DATA=true in a non-production environment.",
+    );
   }
 
-  const passwordHash = await hash('LocalOnlyPass123!', 12);
+  const passwordHash = await hash("LocalOnlyPass123!", 12);
   const shopper = await prisma.user.upsert({
-    where: { email: 'demo-shopper@lastbite.local' },
+    where: { email: "demo-shopper@lastbite.local" },
     create: {
-      email: 'demo-shopper@lastbite.local',
+      email: "demo-shopper@lastbite.local",
       passwordHash,
       role: UserRole.SHOPPER,
-      displayName: 'Demo Shopper',
-      shopperProfile: { create: { city: 'Coimbatore', district: 'Coimbatore' } },
+      displayName: "Demo Shopper",
+      shopperProfile: {
+        create: { city: "Coimbatore", district: "Coimbatore" },
+      },
     },
     update: {},
   });
   const shopUser = await prisma.user.upsert({
-    where: { email: 'demo-shop@lastbite.local' },
+    where: { email: "demo-shop@lastbite.local" },
     create: {
-      email: 'demo-shop@lastbite.local',
+      email: "demo-shop@lastbite.local",
       passwordHash,
       role: UserRole.SHOP_OWNER,
-      displayName: 'LastBite Demo Bakery',
-      phone: '+910000000000',
+      displayName: "LastBite Demo Bakery",
+      phone: "+910000000000",
       shop: {
         create: {
-          name: 'LastBite Demo Bakery',
-          ownerName: 'Demo Owner',
-          phone: '+910000000000',
-          address: 'RS Puram, Coimbatore',
-          city: 'Coimbatore',
-          district: 'Coimbatore',
-          category: 'Bakery',
+          name: "LastBite Demo Bakery",
+          ownerName: "Demo Owner",
+          phone: "+910000000000",
+          address: "RS Puram, Coimbatore",
+          city: "Coimbatore",
+          district: "Coimbatore",
+          category: "Bakery",
           verificationStatus: ShopVerificationStatus.VERIFIED,
-          profile: { create: { foodCategories: ['Bakery'] } },
+          profile: { create: { foodCategories: ["Bakery"] } },
         },
       },
     },
     update: {},
   });
-  const shop = await prisma.shop.findUniqueOrThrow({ where: { userId: shopUser.id } });
+  const shop = await prisma.shop.findUniqueOrThrow({
+    where: { userId: shopUser.id },
+  });
   const category = await prisma.listingCategory.upsert({
-    where: { name: 'Bakery' },
-    create: { name: 'Bakery' },
+    where: { name: "Bakery" },
+    create: { name: "Bakery" },
     update: {},
   });
   const existing = await prisma.foodListing.findFirst({
-    where: { shopId: shop.id, name: 'Local bread rescue box', deletedAt: null },
+    where: { shopId: shop.id, name: "Local bread rescue box", deletedAt: null },
   });
 
   if (!existing) {
@@ -63,8 +77,8 @@ async function main() {
       data: {
         shopId: shop.id,
         categoryId: category.id,
-        name: 'Local bread rescue box',
-        description: 'A mixed box of fresh bakery items from today.',
+        name: "Local bread rescue box",
+        description: "A mixed box of fresh bakery items from today.",
         originalPrice: 300,
         discountedPrice: 150,
         availableQuantity: 8,
@@ -72,10 +86,10 @@ async function main() {
         pickupDate: pickupStartAt,
         pickupStartAt,
         pickupEndAt,
-        ingredients: 'Wheat flour, yeast, salt',
-        allergens: 'Contains wheat',
-        storageInstructions: 'Store in a cool, dry place.',
-        collectionInstructions: 'Ask for the LastBite order at the counter.',
+        ingredients: "Wheat flour, yeast, salt",
+        allergens: "Contains wheat",
+        storageInstructions: "Store in a cool, dry place.",
+        collectionInstructions: "Ask for the LastBite order at the counter.",
         estimatedWeightKg: 0.8,
         status: ListingStatus.ACTIVE,
       },
@@ -90,6 +104,41 @@ async function main() {
       },
     });
   }
+
+  const demoListing = await prisma.foodListing.findFirst({
+    where: { shopId: shop.id, name: "Local bread rescue box", deletedAt: null },
+  });
+  if (demoListing) {
+    await prisma.favorite.upsert({
+      where: {
+        userId_listingId: { userId: shopper.id, listingId: demoListing.id },
+      },
+      create: { userId: shopper.id, listingId: demoListing.id },
+      update: {},
+    });
+  }
+
+  await prisma.notification.createMany({
+    data: [
+      {
+        userId: shopper.id,
+        type: "SYSTEM",
+        title: "Welcome to LastBite",
+        message:
+          "This is demonstration account data. Explore the rescue shelf and complete a pickup.",
+        idempotencyKey: "seed-demo-welcome-shopper",
+      },
+      {
+        userId: shopUser.id,
+        type: "SYSTEM",
+        title: "Demo shop ready",
+        message:
+          "This verified demonstration shop can create listings and manage reservations.",
+        idempotencyKey: "seed-demo-welcome-shop",
+      },
+    ],
+    skipDuplicates: true,
+  });
 
   console.log(`Seeded local shopper: ${shopper.email}`);
   console.log(`Seeded local shop: ${shopUser.email}`);

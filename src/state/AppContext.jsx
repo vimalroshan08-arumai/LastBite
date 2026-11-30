@@ -404,6 +404,8 @@ export function AppProvider({ children }) {
     setUnreadNotifications(0)
   }, [])
 
+  const exportImpact = useCallback(async () => api.impact.export(), [])
+
   const value = useMemo(() => ({
     user,
     listings,
@@ -440,6 +442,7 @@ export function AppProvider({ children }) {
     loadNotifications,
     markNotificationRead,
     markAllNotificationsRead,
+    exportImpact,
     forgotPassword: api.auth.forgotPassword,
     resetPassword: api.auth.resetPassword,
     changePassword: api.auth.changePassword,
@@ -452,6 +455,7 @@ export function AppProvider({ children }) {
     deleteListing, uploadListingImage, saveShopperProfile, saveShopProfile,
     savePreferences, loadNotifications, markNotificationRead,
     markAllNotificationsRead,
+    exportImpact,
   ])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

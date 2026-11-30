@@ -22,10 +22,10 @@ Open:
 
 Compose applies the Prisma migration and seeds two local accounts plus a verified demo shop/listing. Local credentials:
 
-| Account | Email | Password |
-| --- | --- | --- |
+| Account | Email                         | Password            |
+| ------- | ----------------------------- | ------------------- |
 | Shopper | `demo-shopper@lastbite.local` | `LocalOnlyPass123!` |
-| Shop | `demo-shop@lastbite.local` | `LocalOnlyPass123!` |
+| Shop    | `demo-shop@lastbite.local`    | `LocalOnlyPass123!` |
 
 These are disposable development-only credentials. Never reuse them outside local development. Compose uses local-only secrets and does not deploy cloud resources.
 

@@ -14,6 +14,7 @@ import { RedisModule } from './redis/redis.module';
 import { StorageModule } from './storage/storage.module';
 import { AdminModule } from './admin/admin.module';
 import { JobsModule } from './jobs/jobs.module';
+import { UsersModule } from './users/users.module';
 
 function validateEnvironment(config: Record<string, unknown>) {
   const required = [
@@ -63,6 +64,7 @@ function validateEnvironment(config: Record<string, unknown>) {
     NotificationsModule,
     AdminModule,
     JobsModule,
+    UsersModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
