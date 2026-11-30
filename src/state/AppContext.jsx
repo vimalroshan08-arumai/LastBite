@@ -13,8 +13,8 @@ function readStoredValue(key, fallback) {
 
 export function AppProvider({ children }) {
   const [user, setUser] = useState(() => readStoredValue('lastbite-user', null) || readStoredValue('lastbite-session-user', null))
-  const [listings, setListings] = useState(() => readStoredValue('lastbite-listings', INITIAL_LISTINGS))
-  const [orders, setOrders] = useState(() => readStoredValue('lastbite-orders', INITIAL_ORDERS))
+  const [listings, setListings] = useState(() => readStoredValue('lastbite-listings-v2', INITIAL_LISTINGS))
+  const [orders, setOrders] = useState(() => readStoredValue('lastbite-orders-v2', INITIAL_ORDERS))
   const [favorites, setFavorites] = useState(() => readStoredValue('lastbite-favorites', []))
   const [preferences, setPreferences] = useState(() => readStoredValue('lastbite-preferences', {}))
 
@@ -26,8 +26,8 @@ export function AppProvider({ children }) {
       storage.setItem(user.remember ? 'lastbite-user' : 'lastbite-session-user', JSON.stringify(user))
     }
   }, [user])
-  useEffect(() => localStorage.setItem('lastbite-listings', JSON.stringify(listings)), [listings])
-  useEffect(() => localStorage.setItem('lastbite-orders', JSON.stringify(orders)), [orders])
+  useEffect(() => localStorage.setItem('lastbite-listings-v2', JSON.stringify(listings)), [listings])
+  useEffect(() => localStorage.setItem('lastbite-orders-v2', JSON.stringify(orders)), [orders])
   useEffect(() => localStorage.setItem('lastbite-favorites', JSON.stringify(favorites)), [favorites])
   useEffect(() => localStorage.setItem('lastbite-preferences', JSON.stringify(preferences)), [preferences])
 

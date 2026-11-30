@@ -106,6 +106,7 @@ export function SignInPage() {
   const [params] = useSearchParams()
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState('')
   const [role, setRole] = useState(params.get('role') === 'shop' ? 'shop' : 'shopper')
 
@@ -128,7 +129,24 @@ export function SignInPage() {
     }, 500)
   }
 
-  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button></div><form className="form-stack" onSubmit={submit} noValidate><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 6 characters" required minLength={6} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><button className="link-button" type="button" onClick={() => toast('Password reset is a demo placeholder.')}>Forgot password?</button></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form><button className="button button--google button--full" type="button" onClick={() => toast('Google sign-in is a visual placeholder in this demo.')}><span className="google-g">G</span> Continue with Google</button><p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
+  function continueWithGoogle() {
+    setGoogleLoading(true)
+    window.setTimeout(() => {
+      setUser({
+        name: role === 'shop' ? DEFAULT_SHOP : 'Ananya Rao',
+        email: role === 'shop' ? 'shop.demo@example.test' : 'ananya.demo@example.test',
+        role,
+        city: DEFAULT_CITY,
+        demo: true,
+        remember: true,
+      })
+      setGoogleLoading(false)
+      toast.success('Demo Google profile connected. Real Google OAuth is not configured.')
+      navigate(role === 'shop' ? '/shop' : '/shopper')
+    }, 350)
+  }
+
+  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button></div><form className="form-stack" onSubmit={submit} noValidate><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 6 characters" required minLength={6} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><button className="link-button" type="button" onClick={() => toast('Password reset is a demo placeholder.')}>Forgot password?</button></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading || googleLoading}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form><button className="button button--google button--full" type="button" onClick={continueWithGoogle} disabled={loading || googleLoading}><span className="google-g">G</span> {googleLoading ? 'Connecting demo profile…' : 'Continue with Google'}</button><p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
 }
 
 export function RegisterPage() {

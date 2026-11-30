@@ -17,6 +17,8 @@ pnpm dev
 
 Vite prints the local URL in the terminal.
 
+The Google button opens a remembered local demo profile so the shopper flow can be tried without credentials. It does not connect to Google OAuth; production sign-in needs an OAuth client and backend.
+
 ```sh
 pnpm build    # Production build
 pnpm preview  # Preview production build
