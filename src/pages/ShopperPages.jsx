@@ -39,6 +39,8 @@ export function BrowsePage() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [view, setView] = useState('grid')
   const [distance, setDistance] = useState(Number(params.get('distance') || DEFAULT_RADIUS_KM))
+  const [browserLocation, setBrowserLocation] = useState(null)
+  const [locationPending, setLocationPending] = useState(false)
   const [priceMax, setPriceMax] = useState(Number(params.get('max') || 700))
   const [expiresSoon, setExpiresSoon] = useState(false)
   const district = params.get('district') || DEFAULT_DISTRICT
@@ -46,7 +48,9 @@ export function BrowsePage() {
   const category = params.get('category') || 'All food'
   const query = params.get('q') || ''
   const sort = params.get('sort') || 'Recommended'
-  const locationAvailable = Number.isFinite(user?.latitude) && Number.isFinite(user?.longitude)
+  const latitude = browserLocation?.latitude ?? user?.latitude
+  const longitude = browserLocation?.longitude ?? user?.longitude
+  const locationAvailable = Number.isFinite(latitude) && Number.isFinite(longitude)
   const [results, setResults] = useState(listings)
   const [loading, setLoading] = useState(false)
 
@@ -63,7 +67,7 @@ export function BrowsePage() {
           expiresWithinHours: expiresSoon ? 5 : undefined,
           sort: sort === 'Nearest first' ? 'distance' : sort === 'Price: low to high' ? 'price' : sort === 'Expiring soon' ? 'expiry' : 'newest',
           ...(locationAvailable
-            ? { latitude: user.latitude, longitude: user.longitude, distanceKm: distance }
+            ? { latitude, longitude, distanceKm: distance }
             : {}),
         })
         if (active) setResults(found)
@@ -77,7 +81,7 @@ export function BrowsePage() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [searchListings, query, category, district, priceMax, distance, expiresSoon, sort, locationAvailable, user?.latitude, user?.longitude])
+  }, [searchListings, query, category, district, priceMax, distance, expiresSoon, sort, locationAvailable, latitude, longitude])
 
   const visible = useMemo(() => {
     let result = results.filter((listing) => listing.status === 'Active' && listing.quantity > 0)
@@ -99,17 +103,49 @@ export function BrowsePage() {
     setExpiresSoon(false)
   }
 
+  async function requestBrowseLocation() {
+    if (!navigator.geolocation) {
+      toast.error('This browser does not provide location access.')
+      return false
+    }
+
+    setLocationPending(true)
+    try {
+      const position = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          maximumAge: 60_000,
+          timeout: 10_000,
+        })
+      })
+      setBrowserLocation({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      })
+      return true
+    } catch (error) {
+      toast.error(error.message || 'Location permission was not granted.')
+      return false
+    } finally {
+      setLocationPending(false)
+    }
+  }
+
+  async function changeSort(value) {
+    if (value === 'Nearest first' && !locationAvailable && !(await requestBrowseLocation())) return
+    updateParam('sort', value)
+  }
+
   return <>
     <div className="page-welcome browse-welcome"><div><span className="section-eyebrow">{district === 'All Tamil Nadu' ? 'Tamil Nadu' : `${district}, Tamil Nadu`} · {district === 'All Tamil Nadu' ? 'all districts' : locationAvailable ? `${distance} km radius` : 'location not set'}</span><h1>Browse the rescue shelf</h1><p>Good food, ready for a new home today.</p></div><span className="sample-label"><i /> LIVE LISTINGS</span></div>
     <div className="browse-search-row"><label className="browse-search"><Search size={18} /><input value={query} onChange={(event) => updateParam('q', event.target.value)} placeholder="Search food, shop, or category" aria-label="Search listings" />{query && <button aria-label="Clear search" onClick={() => updateParam('q', '')}><X size={16} /></button>}</label><label className="district-select"><MapPin size={15} /><select aria-label="District" value={district} onChange={(event) => updateParam('district', event.target.value === DEFAULT_DISTRICT ? '' : event.target.value)}><option value={DEFAULT_DISTRICT}>{DEFAULT_DISTRICT}</option>{districts.filter((item) => item !== DEFAULT_DISTRICT).map((item) => <option key={item} value={item}>{item}</option>)}<option value="All Tamil Nadu">All Tamil Nadu</option></select></label><button className="button button--filter" onClick={() => setMobileFiltersOpen(true)}><SlidersHorizontal size={16} /> Filters</button></div>
     <div className="browse-categories" role="group" aria-label="Food categories">{CATEGORIES.map((item) => <button key={item} className={item === category ? 'category-tab is-active' : 'category-tab'} onClick={() => updateParam('category', item === 'All food' ? '' : item)}>{item}</button>)}</div>
-    <div className="browse-layout"><aside className="filter-sidebar"><FilterPanel district={district} distance={distance} setDistance={setDistance} locationAvailable={locationAvailable} priceMax={priceMax} setPriceMax={setPriceMax} expiresSoon={expiresSoon} setExpiresSoon={setExpiresSoon} clearFilters={clearFilters} /></aside><section className="browse-results"><div className="results-heading"><span><strong>{visible.length}</strong> good finds{loading ? ' · Updating…' : ''}</span><div className="results-controls"><label>Sort by <select value={sort} onChange={(event) => updateParam('sort', event.target.value)}><option>Recommended</option><option>Nearest first</option><option>Price: low to high</option><option>Expiring soon</option></select></label><div className="view-toggle" aria-label="Display mode"><button className={view === 'grid' ? 'is-active' : ''} aria-label="Grid view" onClick={() => setView('grid')}><Grid2X2 size={16} /></button><button className={view === 'list' ? 'is-active' : ''} aria-label="List view" onClick={() => setView('list')}><List size={17} /></button></div></div></div>{visible.length ? <div className={view === 'grid' ? 'listing-grid' : 'listing-list'}>{visible.map((listing) => <ListingCard key={listing.id} listing={listing} list={view === 'list'} />)}</div> : <EmptyState title="No good finds with those filters" text="Try adjusting a filter or clearing them to see more nearby food." action="Clear filters" onClick={clearFilters} />}</section></div>
-    {mobileFiltersOpen && <div className="drawer-backdrop" role="presentation" onClick={() => setMobileFiltersOpen(false)}><aside className="filter-drawer" role="dialog" aria-modal="true" aria-label="Food filters" onClick={(event) => event.stopPropagation()}><div className="drawer-heading"><strong>Filters</strong><button className="icon-button" aria-label="Close filters" onClick={() => setMobileFiltersOpen(false)}><X size={19} /></button></div><FilterPanel district={district} distance={distance} setDistance={setDistance} locationAvailable={locationAvailable} priceMax={priceMax} setPriceMax={setPriceMax} expiresSoon={expiresSoon} setExpiresSoon={setExpiresSoon} clearFilters={clearFilters} /><button className="button button--green button--full" onClick={() => setMobileFiltersOpen(false)}>Show {visible.length} finds <ArrowRight size={16} /></button></aside></div>}
+    <div className="browse-layout"><aside className="filter-sidebar"><FilterPanel distance={distance} setDistance={setDistance} locationAvailable={locationAvailable} locationPending={locationPending} onUseLocation={requestBrowseLocation} priceMax={priceMax} setPriceMax={setPriceMax} expiresSoon={expiresSoon} setExpiresSoon={setExpiresSoon} clearFilters={clearFilters} /></aside><section className="browse-results"><div className="results-heading"><span><strong>{visible.length}</strong> good finds{loading ? ' · Updating…' : ''}</span><div className="results-controls"><label>Sort by <select value={sort} onChange={(event) => changeSort(event.target.value)}><option>Recommended</option><option>Nearest first</option><option>Price: low to high</option><option>Expiring soon</option></select></label><div className="view-toggle" aria-label="Display mode"><button className={view === 'grid' ? 'is-active' : ''} aria-label="Grid view" onClick={() => setView('grid')}><Grid2X2 size={16} /></button><button className={view === 'list' ? 'is-active' : ''} aria-label="List view" onClick={() => setView('list')}><List size={17} /></button></div></div></div>{visible.length ? <div className={view === 'grid' ? 'listing-grid' : 'listing-list'}>{visible.map((listing) => <ListingCard key={listing.id} listing={listing} list={view === 'list'} />)}</div> : <EmptyState title="No good finds with those filters" text="Try adjusting a filter or clearing them to see more nearby food." action="Clear filters" onClick={clearFilters} />}</section></div>
+    {mobileFiltersOpen && <div className="drawer-backdrop" role="presentation" onClick={() => setMobileFiltersOpen(false)}><aside className="filter-drawer" role="dialog" aria-modal="true" aria-label="Food filters" onClick={(event) => event.stopPropagation()}><div className="drawer-heading"><strong>Filters</strong><button className="icon-button" aria-label="Close filters" onClick={() => setMobileFiltersOpen(false)}><X size={19} /></button></div><FilterPanel distance={distance} setDistance={setDistance} locationAvailable={locationAvailable} locationPending={locationPending} onUseLocation={requestBrowseLocation} priceMax={priceMax} setPriceMax={setPriceMax} expiresSoon={expiresSoon} setExpiresSoon={setExpiresSoon} clearFilters={clearFilters} /><button className="button button--green button--full" onClick={() => setMobileFiltersOpen(false)}>Show {visible.length} finds <ArrowRight size={16} /></button></aside></div>}
   </>
 }
 
-function FilterPanel({ district, distance, setDistance, locationAvailable, priceMax, setPriceMax, expiresSoon, setExpiresSoon, clearFilters }) {
-  return <div className="filter-panel"><div className="filter-title"><strong>Refine your shelf</strong><button className="link-button" onClick={clearFilters}>Clear all</button></div><label className="filter-control">Distance from your location <strong>{distance} km</strong><input type="range" min="1" max="50" step="1" disabled={!locationAvailable || district === 'All Tamil Nadu'} value={distance} onChange={(event) => setDistance(Number(event.target.value))} /></label>{!locationAvailable && <small className="filter-note">Add your location in profile to use distance filtering.</small>}<label className="filter-control">Max price <strong>{formatINR(priceMax)}</strong><input type="range" min="50" max="1200" step="50" value={priceMax} onChange={(event) => setPriceMax(Number(event.target.value))} /></label><label className="filter-check"><input type="checkbox" checked={expiresSoon} onChange={(event) => setExpiresSoon(event.target.checked)} /><span>Expiring within 5 hours</span></label><div className="filter-note"><Clock3 size={15} /><span>Pickup windows are set by each shop. Check the listing before reserving.</span></div></div>
+function FilterPanel({ distance, setDistance, locationAvailable, locationPending, onUseLocation, priceMax, setPriceMax, expiresSoon, setExpiresSoon, clearFilters }) {
+  return <div className="filter-panel"><div className="filter-title"><strong>Refine your shelf</strong><button className="link-button" onClick={clearFilters}>Clear all</button></div><label className="filter-control">Distance from your location <strong>{distance} km</strong><input type="range" min="1" max="50" step="1" disabled={!locationAvailable} value={distance} onChange={(event) => setDistance(Number(event.target.value))} /></label>{!locationAvailable && <div className="filter-note"><span>Add your location to use distance filtering.</span><button className="link-button" type="button" onClick={onUseLocation} disabled={locationPending}>{locationPending ? 'Finding location…' : 'Use my location'}</button></div>}<label className="filter-control">Max price <strong>{formatINR(priceMax)}</strong><input type="range" min="50" max="1200" step="50" value={priceMax} onChange={(event) => setPriceMax(Number(event.target.value))} /></label><label className="filter-check"><input type="checkbox" checked={expiresSoon} onChange={(event) => setExpiresSoon(event.target.checked)} /><span>Expiring within 5 hours</span></label><div className="filter-note"><Clock3 size={15} /><span>Pickup windows are set by each shop. Check the listing before reserving.</span></div></div>
 }
 
 export function ListingDetailPage() {
