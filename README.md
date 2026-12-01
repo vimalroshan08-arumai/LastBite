@@ -68,6 +68,7 @@ cd backend
 npm test
 npm run build
 $env:DATABASE_URL="postgresql://lastbite:lastbite@localhost:5432/lastbite"
+$env:DIRECT_DATABASE_URL="postgresql://lastbite:lastbite@localhost:5432/lastbite"
 npx prisma validate
 ```
 
@@ -87,7 +88,11 @@ npx prisma validate
 - Public listing search supports category, district, price, coordinates/radius, expiry window, and ordering. The client requests location only after a shopper explicitly chooses “Use my current location”.
 - Shop accounts start pending verification and cannot publish until verified.
 
-See [API notes](./docs/api.md), [operations and deployment notes](./docs/operations.md), and the [AWS reference](./infra/aws/README.md).
+See [API notes](./docs/api.md), [operations and deployment notes](./docs/operations.md), the [free-tier deployment guide](./docs/free-tier-deployment.md), and the [AWS reference](./infra/aws/README.md).
+
+## LastBite assistant
+
+The floating assistant uses a backend-only Google Gemini adapter (`gemini-2.5-flash` by default), the existing listing/reservation/impact services, and a small curated help set. Configure `AI_PROVIDER`, `AI_MODEL`, `GEMINI_API_KEY`, `AI_MAX_TOKENS`, `AI_TEMPERATURE`, and `AI_MAX_REQUESTS_PER_USER` in `backend/.env`; never add an AI key to a `VITE_*` setting. Apply the new database migration with `npx prisma migrate deploy` before enabling the endpoint. Authenticated chat history is persisted and deletable; reservation cancellation and listing changes need explicit confirmation. See [assistant API and safety limits](./docs/api.md#lastbite-assistant).
 
 ## Deliberate provider and product boundaries
 
@@ -96,6 +101,7 @@ See [API notes](./docs/api.md), [operations and deployment notes](./docs/operati
 - Impact figures are estimates derived from configured factors, not verified environmental claims.
 - Admin APIs exist, but the frontend admin area remains a placeholder.
 - No AWS resources are provisioned by this repository. CI validates code; production release/deployment requires the organization's AWS account, secrets, domain, and approval process.
+- The assistant is not a full support-ticket or admin console. It can submit the existing shopper reservation issue report and operate a limited set of confirmed listing/reservation actions; streaming, human handoff, AI feedback, and admin/support-agent actions are not implemented.
 
 ## Project map
 

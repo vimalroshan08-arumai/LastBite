@@ -5,6 +5,7 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
 }
 
 enum UserRole {
@@ -84,6 +85,8 @@ model User {
   reports            Report[]
   auditLogs          AuditLog[]               @relation("AuditActor")
   impactRecords      ImpactRecord[]            @relation("ImpactOwner")
+  assistantConversations AssistantConversation[]
+  assistantPendingActions AssistantPendingAction[]
 
   @@index([role, status])
   @@index([createdAt])
@@ -373,4 +376,44 @@ model AuditLog {
 
   @@index([actorId, createdAt])
   @@index([targetType, targetId, createdAt])
+}
+
+model AssistantConversation {
+  id            String                    @id @default(uuid()) @db.Uuid
+  userId        String                    @db.Uuid
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+  user          User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages      AssistantMessage[]
+  pendingActions AssistantPendingAction[]
+
+  @@index([userId, updatedAt])
+}
+
+model AssistantMessage {
+  id             String               @id @default(uuid()) @db.Uuid
+  conversationId String               @db.Uuid
+  role           String               @db.VarChar(20)
+  content        String               @db.Text
+  toolMetadata   Json?
+  createdAt      DateTime             @default(now())
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model AssistantPendingAction {
+  id             String               @id @default(uuid()) @db.Uuid
+  conversationId String               @db.Uuid
+  userId         String               @db.Uuid
+  kind           String               @db.VarChar(50)
+  payload        Json
+  preview        Json
+  expiresAt      DateTime
+  confirmedAt    DateTime?
+  createdAt      DateTime             @default(now())
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt, confirmedAt])
 }

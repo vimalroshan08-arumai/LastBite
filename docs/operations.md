@@ -26,7 +26,7 @@
 The Vite frontend can be deployed from the repository root to Vercel; `vercel.json`
 sets the Vite preset, Node 22, build/install commands, static output, and SPA
 fallback for client-side routes. Configure `VITE_API_BASE_URL` separately in
-Vercel Preview and Production to the corresponding backend URL ending in
+Vercel Preview and Production to the Render service origin; the client appends
 `/api/v1`. It is public frontend configuration, not a secret. Do not put database,
 Redis, JWT, or storage credentials in Vercel frontend variables or any `VITE_*`
 variable. Local development leaves it unset and Vite proxies `/api` to port 3000.
@@ -48,18 +48,20 @@ share a site with a separately hosted API. Use distinct database URLs, Redis,
 JWT secrets, storage buckets/credentials, and API URLs for Preview and
 Production.
 
-Required private backend variables are `DATABASE_URL`, `REDIS_URL`,
+Required private backend variables are `DATABASE_URL`, `DIRECT_DATABASE_URL`, `REDIS_URL`,
 `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COLLECTION_CODE_KEY`,
-`STORAGE_BUCKET`, and `STORAGE_PUBLIC_ENDPOINT`. `CORS_ORIGIN` must be set for
+`STORAGE_BUCKET`, and `STORAGE_PUBLIC_URL`. `CORS_ORIGIN` must be set for
 deployed frontend origins. Configure `STORAGE_ENDPOINT` when storage is not
 AWS S3, and configure `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY` together
 when the backend does not use a cloud task role. See `backend/.env.example` for
-the complete local runtime options. `DIRECT_DATABASE_URL` is not currently read
-by the Prisma schema; migrations use `DATABASE_URL`.
+the complete local runtime options. `DIRECT_DATABASE_URL` is the Prisma migration
+connection, while the runtime uses `DATABASE_URL`.
 
 No Vercel project, API service, hosted database, Redis, bucket, domain, or
 production credentials are provisioned by this repository. A successful Vercel
 frontend build alone does not verify backend readiness or authentication.
+For the Vercel Hobby + Render Free + Supabase + Upstash + R2 demonstration
+topology, see [the free-tier deployment guide](./free-tier-deployment.md).
 
 ## Database backup and restore
 

@@ -310,10 +310,12 @@ export class AuthService {
   }
 
   private cookieOptions() {
+    const sameSite = this.config.get<'none' | 'lax' | 'strict'>('COOKIE_SAME_SITE')
+      || (process.env.NODE_ENV === 'production' ? 'none' : 'lax');
     return {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax' as const,
+      secure: process.env.NODE_ENV === 'production' || sameSite === 'none',
+      sameSite,
       path: '/api/v1/auth',
     };
   }

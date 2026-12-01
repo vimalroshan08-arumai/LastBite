@@ -46,6 +46,16 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  async incrementWithExpiry(key: string, ttlSeconds: number) {
+    const result = await this.client.eval(
+      "local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]); end; return count",
+      1,
+      key,
+      ttlSeconds,
+    );
+    return Number(result);
+  }
+
   get connectionStatus() {
     return this.client.status;
   }

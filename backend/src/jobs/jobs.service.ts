@@ -1,12 +1,16 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job, Queue, Worker } from 'bullmq';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { RedisService } from '../redis/redis.service';
 import { StorageService } from '../storage/storage.service';
 import { ListingsService } from '../listings/listings.service';
 import { ReservationsService } from '../reservations/reservations.service';
 
 const QUEUE = 'lastbite-background';
+const SCHEDULED_JOBS_LOCK = 'lastbite:scheduled-jobs';
+const SCHEDULED_JOBS_LOCK_TTL_MS = 10 * 60_000;
 
 @Injectable()
 export class JobsService implements OnModuleInit, OnModuleDestroy {
@@ -19,12 +23,13 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     tls?: Record<string, never>;
     maxRetriesPerRequest: null;
   };
-  private readonly queue: Queue;
+  private readonly queue?: Queue;
   private worker?: Worker;
 
   constructor(
     config: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
     private readonly storage: StorageService,
     private readonly listings: ListingsService,
     private readonly reservations: ReservationsService,
@@ -39,18 +44,21 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       ...(url.protocol === 'rediss:' ? { tls: {} } : {}),
       maxRetriesPerRequest: null,
     };
-    this.queue = new Queue(QUEUE, {
-      connection: this.connection,
-      defaultJobOptions: {
-        attempts: 5,
-        backoff: { type: 'exponential', delay: 1_000 },
-        removeOnComplete: 1_000,
-        removeOnFail: 1_000,
-      },
-    });
+    if (config.get<string>('RUN_BACKGROUND_WORKER') !== 'false') {
+      this.queue = new Queue(QUEUE, {
+        connection: this.connection,
+        defaultJobOptions: {
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 1_000 },
+          removeOnComplete: 1_000,
+          removeOnFail: 1_000,
+        },
+      });
+    }
   }
 
   async onModuleInit() {
+    if (!this.queue) return;
     this.worker = new Worker(QUEUE, (job) => this.process(job), {
       connection: this.connection,
       concurrency: 4,
@@ -82,12 +90,31 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy() {
     await Promise.all([
       this.worker?.close(),
-      this.queue.close(),
+      this.queue?.close(),
     ]);
   }
 
+  async runScheduledTasks() {
+    const lockValue = randomUUID();
+    const acquired = await this.redis.acquireLock(
+      SCHEDULED_JOBS_LOCK,
+      lockValue,
+      SCHEDULED_JOBS_LOCK_TTL_MS,
+    );
+    if (acquired !== 'OK') throw new ConflictException('Scheduled jobs are already running.');
+
+    try {
+      const expiredReservations = await this.reservations.expireDueReservations();
+      const expiredListings = await this.listings.expireDueListings();
+      const remindersCreated = await this.reservations.sendPickupReminders();
+      return { expiredReservations, expiredListings, remindersCreated };
+    } finally {
+      await this.redis.releaseLock(SCHEDULED_JOBS_LOCK, lockValue);
+    }
+  }
+
   private async schedule(name: string, every: number) {
-    await this.queue.add(name, {}, {
+    await this.queue?.add(name, {}, {
       repeat: { every },
       jobId: `repeat-${name}`,
     });

@@ -15,6 +15,7 @@ import {
   SignInPage,
 } from './pages/PublicPages.jsx'
 import { WorkspaceGuard } from './components/Workspace.jsx'
+import { AssistantWidget } from './components/AssistantWidget.jsx'
 import {
   BrowsePage,
   FavoritesPage,
@@ -82,6 +83,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <ApiErrorBanner />
+        <AssistantWidget />
         <Toaster position="top-center" toastOptions={{ duration: 2800 }} />
       </AppProvider>
     </BrowserRouter>

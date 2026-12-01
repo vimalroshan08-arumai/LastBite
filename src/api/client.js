@@ -1,5 +1,7 @@
-const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
-const API_REQUEST_TIMEOUT_MS = 15000
+import { createApiBaseUrl } from './apiBaseUrl.js'
+
+const API_BASE_URL = createApiBaseUrl(import.meta.env.VITE_API_BASE_URL)
+const API_REQUEST_TIMEOUT_MS = 60000
 
 let accessToken = null
 let refreshInFlight = null
@@ -183,6 +185,13 @@ export const api = {
     list: () => apiRequest('/notifications'),
     read: (id) => apiRequest(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
     readAll: () => apiRequest('/notifications/read-all', { method: 'POST' }),
+  },
+  assistant: {
+    chat: (body) => apiRequest('/assistant/chat', { method: 'POST', body }),
+    confirm: (id) => apiRequest(`/assistant/actions/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
+    conversations: () => apiRequest('/assistant/conversations'),
+    conversation: (id) => apiRequest(`/assistant/conversations/${encodeURIComponent(id)}`),
+    deleteConversation: (id) => apiRequest(`/assistant/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   },
 }
 

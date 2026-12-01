@@ -29,7 +29,10 @@ export class StorageService {
 
   constructor(config: ConfigService) {
     this.bucket = config.getOrThrow<string>('STORAGE_BUCKET');
-    this.publicEndpoint = config.getOrThrow<string>('STORAGE_PUBLIC_ENDPOINT').replace(/\/$/, '');
+    this.publicEndpoint = (
+      config.get<string>('STORAGE_PUBLIC_URL')
+      || config.getOrThrow<string>('STORAGE_PUBLIC_ENDPOINT')
+    ).replace(/\/$/, '');
     this.publicPathStyle = config.get<string>('STORAGE_PUBLIC_PATH_STYLE') === 'true';
     this.maxBytes = Number(config.get<string>('MAX_UPLOAD_BYTES') || 5_242_880);
     const accessKeyId = config.get<string>('STORAGE_ACCESS_KEY');

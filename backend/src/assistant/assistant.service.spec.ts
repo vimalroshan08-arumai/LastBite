@@ -1,0 +1,189 @@
+import { ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import type { AiProvider } from './ai-provider';
+import { AssistantService } from './assistant.service';
+
+function createService(provider: AiProvider) {
+  const prisma = {
+    assistantConversation: {
+      create: jest.fn().mockResolvedValue({ id: 'conversation-id' }),
+      findFirst: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
+      update: jest.fn().mockResolvedValue({}),
+      delete: jest.fn(),
+    },
+    assistantMessage: {
+      create: jest.fn().mockResolvedValue({}),
+      createMany: jest.fn(),
+      updateMany: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    assistantPendingAction: {
+      create: jest.fn().mockResolvedValue({ id: 'action-id' }),
+      findFirst: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+    auditLog: { create: jest.fn() },
+  };
+  const configValues: Record<string, string> = {
+    AI_PROVIDER: 'gemini',
+    AI_MAX_REQUESTS_PER_USER: '20',
+  };
+  const config = {
+    get: jest.fn((key: string, fallback?: string) => configValues[key] ?? fallback),
+  };
+  const listings = { list: jest.fn(), findOne: jest.fn(), mine: jest.fn(), create: jest.fn(), setStatus: jest.fn() };
+  const reservations = { listForShopper: jest.fn(), create: jest.fn(), reportIssue: jest.fn() };
+  const impact = { summary: jest.fn() };
+  const redis = { incrementWithExpiry: jest.fn().mockResolvedValue(1) };
+  const service = new AssistantService(
+    prisma as never,
+    config as never,
+    listings as never,
+    reservations as never,
+    impact as never,
+    redis as never,
+    provider,
+  );
+  return { service, prisma, listings, reservations };
+}
+
+describe('AssistantService', () => {
+  it('answers a public help question without saving an anonymous conversation', async () => {
+    const provider = {
+      generate: jest.fn().mockResolvedValue({
+        candidates: [{ content: { parts: [{ text: 'Browse the active listings.' }] } }],
+      }),
+    };
+    const { service, prisma } = createService(provider);
+
+    await expect(service.chat(undefined, { message: 'How does LastBite work?' }, '203.0.113.8'))
+      .resolves.toEqual({
+        conversationId: null,
+        reply: 'Browse the active listings.',
+        pendingAction: undefined,
+      });
+    expect(prisma.assistantConversation.create).not.toHaveBeenCalled();
+    expect(prisma.assistantMessage.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects private shopper tools for unauthenticated visitors', async () => {
+    const provider = {
+      generate: jest.fn().mockResolvedValue({
+        candidates: [{
+          content: {
+            parts: [{ functionCall: { name: 'get_my_reservations', args: {} } }],
+          },
+        }],
+      }),
+    };
+    const { service, reservations } = createService(provider);
+
+    await expect(service.chat(undefined, { message: 'Show my reservations' }, '203.0.113.8'))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(reservations.listForShopper).not.toHaveBeenCalled();
+  });
+
+  it('rejects shopper-only account data for a shop owner', async () => {
+    const provider = {
+      generate: jest.fn().mockResolvedValue({
+        candidates: [{
+          content: {
+            parts: [{ functionCall: { name: 'get_my_reservations', args: {} } }],
+          },
+        }],
+      }),
+    };
+    const { service, reservations } = createService(provider);
+    const shopOwner = {
+      id: 'owner-id',
+      role: UserRole.SHOP_OWNER,
+      email: 'owner@example.test',
+      displayName: 'Owner',
+    };
+
+    await expect(service.chat(shopOwner, { message: 'Show my reservations' }))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(reservations.listForShopper).not.toHaveBeenCalled();
+  });
+
+  it('does not return another user’s conversation', async () => {
+    const provider = { generate: jest.fn() };
+    const { service, prisma } = createService(provider);
+    prisma.assistantConversation.findFirst.mockResolvedValue(null);
+    const shopper = {
+      id: 'shopper-id',
+      role: UserRole.SHOPPER,
+      email: 'shopper@example.test',
+      displayName: 'Shopper',
+    };
+
+    await expect(service.getConversation(shopper, 'c8c0bbda-1000-4000-8000-000000000003'))
+      .rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.assistantConversation.findFirst).toHaveBeenCalledWith({
+      where: { id: 'c8c0bbda-1000-4000-8000-000000000003', userId: shopper.id },
+    });
+    expect(prisma.assistantMessage.findMany).not.toHaveBeenCalled();
+  });
+
+  it('does not create a reservation until the pending action is confirmed', async () => {
+    const listingId = 'c8c0bbda-1000-4000-8000-000000000001';
+    const pickupSlotId = 'c8c0bbda-1000-4000-8000-000000000002';
+    const provider = {
+      generate: jest.fn()
+        .mockResolvedValueOnce({
+          candidates: [{
+            content: {
+              parts: [{
+                functionCall: {
+                  name: 'prepare_reservation',
+                  args: { listingId, pickupSlotId, quantity: 2 },
+                },
+              }],
+            },
+          }],
+        })
+        .mockResolvedValueOnce({
+          candidates: [{ content: { parts: [{ text: 'Review the details and confirm to reserve.' }] } }],
+        }),
+    };
+    const { service, listings, reservations, prisma } = createService(provider);
+    listings.findOne.mockResolvedValue({
+      id: listingId,
+      name: 'Bread box',
+      shopName: 'Local bakery',
+      price: 50,
+      originalPrice: 80,
+      expiresAt: '2026-12-02T18:00:00.000Z',
+      pickupSlots: [{ id: pickupSlotId, label: 'Today 5–6 PM', available: 4 }],
+    });
+    const shopper = {
+      id: 'shopper-id',
+      role: UserRole.SHOPPER,
+      email: 'shopper@example.test',
+      displayName: 'Shopper',
+    };
+
+    const response = await service.chat(shopper, { message: 'Reserve two bread boxes' });
+    expect(response.pendingAction?.id).toBe('action-id');
+    expect(reservations.create).not.toHaveBeenCalled();
+
+    reservations.create.mockResolvedValue({
+      id: 'LB-123',
+      status: 'Reserved',
+      itemName: 'Bread box',
+      price: 100,
+    });
+    prisma.assistantPendingAction.findFirst.mockResolvedValue({
+      id: 'action-id',
+      userId: shopper.id,
+      conversationId: 'conversation-id',
+      kind: 'reservation',
+      payload: { listingId, pickupSlotId, quantity: 2 },
+      expiresAt: new Date(Date.now() + 60_000),
+      confirmedAt: null,
+    });
+    await service.confirmAction(shopper, 'action-id');
+    expect(reservations.create).toHaveBeenCalledWith(shopper, listingId, pickupSlotId, 2);
+  });
+});

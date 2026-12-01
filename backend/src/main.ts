@@ -11,6 +11,9 @@ import { ApiResponseInterceptor } from './shared/api-response.interceptor';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  if (process.env.NODE_ENV === 'production') {
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  }
   app.useLogger(new ConsoleLogger({ json: true }));
   app.use(helmet());
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -63,8 +66,15 @@ async function bootstrap() {
     .build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swaggerConfig));
 
-  await app.listen(Number(process.env.PORT || 3000), '0.0.0.0');
   app.enableShutdownHooks();
+  await app.listen(Number(process.env.PORT || 3000), '0.0.0.0');
 }
 
-void bootstrap();
+void bootstrap().catch((error: unknown) => {
+  console.error(JSON.stringify({
+    level: 'error',
+    event: 'api.startup.failed',
+    error: error instanceof Error ? error.message : String(error),
+  }));
+  process.exit(1);
+});
