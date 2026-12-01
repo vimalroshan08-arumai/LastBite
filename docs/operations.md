@@ -21,6 +21,46 @@
 - Run the CI workflow, inspect dependency advisories, deploy migrations as a controlled release step, and verify `/ready` after rollout.
 - This repository does not auto-deploy to AWS; configure an approved release pipeline and least-privilege GitHub OIDC role in the target account.
 
+## Vercel frontend and backend environments
+
+The Vite frontend can be deployed from the repository root to Vercel; `vercel.json`
+sets the Vite preset, Node 22, build/install commands, static output, and SPA
+fallback for client-side routes. Configure `VITE_API_BASE_URL` separately in
+Vercel Preview and Production to the corresponding backend URL ending in
+`/api/v1`. It is public frontend configuration, not a secret. Do not put database,
+Redis, JWT, or storage credentials in Vercel frontend variables or any `VITE_*`
+variable. Local development leaves it unset and Vite proxies `/api` to port 3000.
+
+The NestJS backend is not suitable for ordinary Vercel Functions: `JobsService`
+starts a persistent BullMQ worker and schedules repeat jobs during application
+startup, and the API also maintains Redis and PostgreSQL connections. Run the
+backend and worker on a persistent container service (the included AWS ECS
+Fargate reference is one option), with PostgreSQL, Redis, and S3-compatible
+storage provisioned separately. Apply Prisma migrations as a controlled release
+step, not during the frontend build.
+
+For browser refresh-token cookies, use HTTPS frontend and API hostnames under the
+same registrable domain (for example `app.example.com` and `api.example.com`).
+Set backend `CORS_ORIGIN` to the exact frontend origin(s), comma-separated, with
+no wildcard. Give Preview a stable same-site custom domain and add that exact
+origin to its backend environment; ephemeral `*.vercel.app` origins will not
+share a site with a separately hosted API. Use distinct database URLs, Redis,
+JWT secrets, storage buckets/credentials, and API URLs for Preview and
+Production.
+
+Required private backend variables are `DATABASE_URL`, `REDIS_URL`,
+`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COLLECTION_CODE_KEY`,
+`STORAGE_BUCKET`, and `STORAGE_PUBLIC_ENDPOINT`. `CORS_ORIGIN` must be set for
+deployed frontend origins. Configure `STORAGE_ENDPOINT` when storage is not
+AWS S3, and configure `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY` together
+when the backend does not use a cloud task role. See `backend/.env.example` for
+the complete local runtime options. `DIRECT_DATABASE_URL` is not currently read
+by the Prisma schema; migrations use `DATABASE_URL`.
+
+No Vercel project, API service, hosted database, Redis, bucket, domain, or
+production credentials are provisioned by this repository. A successful Vercel
+frontend build alone does not verify backend readiness or authentication.
+
 ## Database backup and restore
 
 For production PostgreSQL, enable automated backups and point-in-time recovery with a documented retention window. Encrypt snapshots and restrict restore permissions. Record backup age and latest successful restore test.

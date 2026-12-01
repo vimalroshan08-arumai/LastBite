@@ -23,6 +23,7 @@ export class ShopperRegistrationDto {
   @IsString()
   @MinLength(8)
   @MaxLength(128)
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/)
   password!: string;
 }
 
@@ -64,6 +65,7 @@ export class ShopRegistrationDto {
   @IsString()
   @MinLength(8)
   @MaxLength(128)
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/)
   password!: string;
 }
 

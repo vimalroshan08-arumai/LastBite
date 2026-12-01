@@ -49,6 +49,10 @@ function App() {
           <Route path="/reserve/:listingId" element={<ReservationGuard />} />
           <Route path="/legal/:document" element={<LegalPlaceholderPage />} />
           <Route path="/get-started" element={<AccountTypePage />} />
+          <Route path="/login" element={<Navigate to="/sign-in" replace />} />
+          <Route path="/signin" element={<Navigate to="/sign-in" replace />} />
+          <Route path="/signup" element={<Navigate to="/get-started" replace />} />
+          <Route path="/register" element={<Navigate to="/register/shopper" replace />} />
           <Route path="/sign-in" element={<SignInPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />

@@ -127,16 +127,21 @@ export class AuthService {
       where: { tokenHash },
       include: { user: true },
     });
-    if (!stored) throw new UnauthorizedException('The refresh session is invalid or expired.');
+    if (!stored) {
+      response.clearCookie(REFRESH_COOKIE, this.cookieOptions());
+      throw new UnauthorizedException('The refresh session is invalid or expired.');
+    }
     if (stored.revokedAt) {
       await this.prisma.refreshToken.updateMany({
         where: { familyId: stored.familyId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      response.clearCookie(REFRESH_COOKIE, this.cookieOptions());
       throw new UnauthorizedException('The refresh session has already been used.');
     }
     if (stored.expiresAt <= new Date() || stored.user.status !== AccountStatus.ACTIVE) {
       await this.prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
+      response.clearCookie(REFRESH_COOKIE, this.cookieOptions());
       throw new UnauthorizedException('The refresh session is invalid or expired.');
     }
 
@@ -144,36 +149,43 @@ export class AuthService {
     const replacementId = randomUUID();
     const remember = stored.expiresAt.getTime() - stored.createdAt.getTime() > 2 * 24 * 60 * 60 * 1000;
     const expiry = this.refreshExpiry(remember);
-    await this.prisma.$transaction(async (tx) => {
-      const result = await tx.refreshToken.updateMany({
-        where: { id: stored.id, revokedAt: null },
-        data: { revokedAt: new Date(), replacedBy: replacementId },
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const result = await tx.refreshToken.updateMany({
+          where: { id: stored.id, revokedAt: null },
+          data: { revokedAt: new Date(), replacedBy: replacementId },
+        });
+        if (result.count !== 1) throw new UnauthorizedException('The refresh session has already been used.');
+        await tx.refreshToken.create({
+          data: {
+            id: replacementId,
+            userId: stored.userId,
+            familyId: stored.familyId,
+            tokenHash: hashOpaqueToken(replacement),
+            expiresAt: expiry,
+            userAgent: request.headers['user-agent']?.slice(0, 500),
+          },
+        });
       });
-      if (result.count !== 1) throw new UnauthorizedException('The refresh session has already been used.');
-      await tx.refreshToken.create({
-        data: {
-          id: replacementId,
-          userId: stored.userId,
-          familyId: stored.familyId,
-          tokenHash: hashOpaqueToken(replacement),
-          expiresAt: expiry,
-          userAgent: request.headers['user-agent']?.slice(0, 500),
-        },
-      });
-    });
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        response.clearCookie(REFRESH_COOKIE, this.cookieOptions());
+      }
+      throw error;
+    }
     this.setRefreshCookie(response, replacement, expiry);
     return { ...(await this.accessResponse(stored.user)), user: this.publicUser(stored.user) };
   }
 
   async logout(request: Request, response: Response, user?: AuthenticatedUser) {
     const token = getCookie(request, REFRESH_COOKIE);
+    response.clearCookie(REFRESH_COOKIE, this.cookieOptions());
     if (token) {
       await this.prisma.refreshToken.updateMany({
         where: { tokenHash: hashOpaqueToken(token), revokedAt: null },
         data: { revokedAt: new Date() },
       });
     }
-    response.clearCookie(REFRESH_COOKIE, this.cookieOptions());
     if (user) await this.audit(user.id, 'auth.logout', 'User', user.id, request);
     return { message: 'Signed out.' };
   }

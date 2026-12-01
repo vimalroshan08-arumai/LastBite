@@ -25,7 +25,7 @@ export function ShopperHomePage() {
     <div className="page-welcome"><div><h1>Good afternoon, {firstName}.</h1><p>We found good local finds in {district}, Tamil Nadu.</p></div><Link className="button button--green" to="/shopper/browse">Browse all food <ArrowRight size={16} /></Link></div>
     <section className="impact-summary" aria-label="Estimated impact summary"><SummaryItem icon={<Leaf size={18} />} label="Food rescued" value={`${Number(summary.foodKg).toFixed(1)} kg`} /><SummaryItem icon={<BadgePercent size={18} />} label="Money saved" value={formatINR(summary.moneySaved)} /><SummaryItem icon={<Navigation size={18} />} label="CO₂e avoided" value={`${Number(summary.co2Kg).toFixed(1)} kg`} /><span className="impact-summary-note">Estimated impact</span></section>
     <section className="shelf-section"><div className="section-title-row"><div><span className="section-eyebrow">Fresh from nearby</span><h2>Today’s rescue shelf</h2></div><Link className="text-link" to="/shopper/browse">View all <ArrowRight size={15} /></Link></div><div className="category-shortcuts">{CATEGORIES.slice(1, 6).map((category, index) => <Link key={category} to={`/shopper/browse?category=${encodeURIComponent(category)}`} className={`category-shortcut category-shortcut--${index}`}><span>{['B', 'P', 'M', 'D', 'P'][index]}</span>{category}<ArrowRight size={14} /></Link>)}</div>{nearby.length ? <div className="listing-grid">{nearby.map((listing) => <ListingCard key={listing.id} listing={listing} />)}</div> : <EmptyState title="The shelf is quiet right now" text="Try a wider search or check back later for new local finds." action="Browse all food" to="/shopper/browse" />}</section>
-    <section className="local-note"><div className="local-note-icon"><MapPin size={19} /></div><div><strong>Good finds, close by.</strong><span>Listings are sample data from the Tamil Nadu districts.</span></div><Link to="/shopper/profile">Update location <ArrowRight size={14} /></Link></section>
+    <section className="local-note"><div className="local-note-icon"><MapPin size={19} /></div><div><strong>Good finds, close by.</strong><span>Find surplus posted by verified shops across Tamil Nadu.</span></div><Link to="/shopper/profile">Update location <ArrowRight size={14} /></Link></section>
   </>
 }
 
@@ -126,13 +126,13 @@ export function ListingDetailPage() {
     loadListing(listingId)
       .catch((error) => {
         if (active) {
-          setLoadError({ listingId, message: error.message || 'Listing could not be loaded.' })
+          setLoadError({ listingId, status: error.status, message: error.message || 'Listing could not be loaded.' })
           toast.error(error.message || 'Listing could not be loaded.')
         }
       })
     return () => { active = false }
   }, [listing, listingId, loadListing])
-  if (!listing) return loadError?.listingId === listingId ? <EmptyState title="This listing has moved on" text={loadError.message} action="Browse other nearby finds" to={`${routeBase}/browse`} /> : <div className="chart-loading">Loading listing…</div>
+  if (!listing) return loadError?.listingId === listingId ? <EmptyState title={loadError.status === 404 ? 'This listing has moved on' : 'This listing could not be loaded'} text={loadError.message} action="Browse other nearby finds" to={`${routeBase}/browse`} /> : <div className="chart-loading">Loading listing…</div>
   const isSaved = favorites.includes(listing.id)
   const discount = Math.round((1 - listing.price / listing.originalPrice) * 100)
   async function saveListing() {
@@ -167,11 +167,11 @@ export function ReservationPage() {
     let active = true
     loadListing(listingId)
       .catch((requestError) => {
-        if (active) setLoadError({ listingId, message: requestError.message || 'Listing could not be loaded.' })
+        if (active) setLoadError({ listingId, status: requestError.status, message: requestError.message || 'Listing could not be loaded.' })
       })
     return () => { active = false }
   }, [listing, listingId, loadListing])
-  if (!listing) return loadError?.listingId === listingId ? <EmptyState title="This listing has moved on" text={loadError.message} action="Browse the rescue shelf" to="/shopper/browse" /> : <div className="chart-loading">Loading pickup options…</div>
+  if (!listing) return loadError?.listingId === listingId ? <EmptyState title={loadError.status === 404 ? 'This listing has moved on' : 'This listing could not be loaded'} text={loadError.message} action="Browse the rescue shelf" to="/shopper/browse" /> : <div className="chart-loading">Loading pickup options…</div>
 
   async function confirmReservation() {
     if (!selectedPickupSlot) return setError('Choose a pickup window before confirming.')
@@ -288,7 +288,7 @@ function ImpactMetric({ title, value, meta, icon }) {
 }
 
 export function ShopperProfilePage() {
-  const { user, preferences, savePreferences, saveShopperProfile, logout, changePassword } = useApp()
+  const { user, preferences, savePreferences, saveShopperProfile, logout, changePassword, theme, toggleTheme } = useApp()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(user?.name || '')
@@ -353,7 +353,6 @@ export function ShopperProfilePage() {
       navigate('/')
     }
   }
-  return <><div className="page-welcome"><div><span className="section-eyebrow">Your LastBite account</span><h1>Profile & settings</h1><p>Keep your pickup preferences up to date.</p></div></div><div className="profile-layout"><section className="profile-main"><div className="profile-heading"><span className="profile-photo">{(user?.name || 'L').slice(0,1).toUpperCase()}</span><div><strong>{user?.name || 'LastBite shopper'}</strong><span>{user?.email}</span></div>{!editing && <button className="button button--outline-dark button--small" onClick={() => setEditing(true)}>Edit profile</button>}</div>{editing ? <form className="form-stack profile-form" onSubmit={save}><label>Full name<input value={name} onChange={(event) => setName(event.target.value)} required /></label><label>Phone number<input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label>City or neighborhood<input value={city} onChange={(event) => setCity(event.target.value)} required /></label><label>District<input value={district} onChange={(event) => setDistrict(event.target.value)} required /></label><div className="profile-form-actions"><button className="button button--green" type="submit">Save changes <Check size={15} /></button><button type="button" className="button button--outline-dark" onClick={() => setEditing(false)}>Cancel</button></div></form> : <div className="profile-info-grid"><div><span>Phone number</span><strong>{user?.phone || 'Not added'}</strong></div><div><span>Location</span><strong>{city || DEFAULT_CITY}, {district}</strong></div><div><span>Account type</span><strong>Shopper</strong></div><div><span>Distance search</span><strong>{user?.latitude !== undefined ? 'Location enabled' : 'Not set'}</strong><button className="link-button" type="button" onClick={saveLocation}>Use my current location</button></div></div>}{saved && <p className="success-inline"><Check size={15} /> Changes saved.</p>}</section><section className="profile-preferences"><h2>Pickup preferences</h2><label>Preferred distance<select value={preferences.distance || '10'} onChange={(event) => updatePreference({ distance: event.target.value })}><option value="1">Within 1 km</option><option value="3">Within 3 km</option><option value="5">Within 5 km</option><option value="10">Within 10 km</option><option value="25">Within 25 km</option></select></label><label className="profile-toggle"><span><strong>Nearby food alerts</strong><small>Hear when new surplus is listed.</small></span><input type="checkbox" checked={preferences.notify ?? true} onChange={(event) => updatePreference({ notify: event.target.checked })} /></label><label className="profile-toggle"><span><strong>Reservation reminders</strong><small>Get a reminder before pickup.</small></span><input type="checkbox" checked={preferences.pickupReminders ?? true} onChange={(event) => updatePreference({ pickupReminders: event.target.checked })} /></label><button className="profile-setting-link" onClick={() => setPasswordOpen(!passwordOpen)}><span>Change password<small>Update your account password.</small></span><ArrowRight size={15} /></button>{passwordOpen && <form className="form-stack" onSubmit={updatePassword}><label>Current password<input name="currentPassword" type="password" autoComplete="current-password" required /></label><label>New password<input name="newPassword" type="password" autoComplete="new-password" minLength={8} required /></label><label>Confirm new password<input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} required /></label>{passwordError && <p className="form-error" role="alert">{passwordError}</p>}<button className="button button--green" type="submit">Change password</button></form>}<button className="profile-setting-link" onClick={() => toast('Privacy controls are not configured yet.')}><span>Privacy and data<small>Manage your account data.</small></span><ArrowRight size={15} /></button><button className="profile-setting-link" onClick={() => toast('Support is not configured yet.')}><span>Help and support<small>We’re here to help.</small></span><ArrowRight size={15} /></button><button className="sign-out-button" onClick={signOut}>Sign out</button></section></div></>
 }
 
 function EmptyState({ title, text, action, to, onClick }) {

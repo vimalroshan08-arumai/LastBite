@@ -25,9 +25,28 @@
   --shadow: 0 12px 30px rgba(27, 55, 39, 0.09);
 }
 
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  color: #e8eee8;
+  background: #111713;
+  --forest: #a7d6ae;
+  --forest-deep: #101a14;
+  --leaf: #93c99c;
+  --mint: #24352a;
+  --lime: #d9ef78;
+  --cream: #1b241e;
+  --paper: #111713;
+  --white: #1c2520;
+  --ink: #e8eee8;
+  --muted: #a5b0a7;
+  --line: #344039;
+  --shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+}
+
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
+:root[data-theme='dark'] body { color: var(--ink); background: var(--paper); }
 button, input, select, textarea { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }

@@ -1,4 +1,5 @@
-const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1').replace(/\/$/, '')
+const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
+const API_REQUEST_TIMEOUT_MS = 15000
 
 let accessToken = null
 let refreshInFlight = null
@@ -20,9 +21,24 @@ export function clearAccessToken() {
   accessToken = null
 }
 
+async function fetchApi(url, options) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), API_REQUEST_TIMEOUT_MS)
+  try {
+    return await fetch(url, { ...options, signal: controller.signal })
+  } catch (error) {
+    const message = error?.name === 'AbortError'
+      ? 'The LastBite API did not respond in time. Please try again.'
+      : 'Unable to reach the LastBite API. Check your connection and try again.'
+    throw new ApiError(message, 0)
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 async function refreshAccessToken() {
   if (!refreshInFlight) {
-    refreshInFlight = fetch(`${API_BASE_URL}/auth/refresh`, {
+    refreshInFlight = fetchApi(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
     })
@@ -50,29 +66,43 @@ export async function apiRequest(path, options = {}, retry = true) {
 
   let response
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetchApi(`${API_BASE_URL}${path}`, {
       ...options,
       headers,
       credentials: 'include',
       body: body !== undefined && !isFormData && typeof body !== 'string' ? JSON.stringify(body) : body,
     })
   } catch (error) {
-    throw new ApiError(error instanceof Error ? error.message : 'The API is unavailable.', 0)
+    if (error instanceof ApiError) throw error
+    throw new ApiError('Unable to reach the LastBite API. Check your connection and try again.', 0)
   }
 
   const payload = await readPayload(response)
   const isAuthRoute = path.startsWith('/auth/')
-  if (response.status === 401 && retry && accessToken && !isAuthRoute) {
-    try {
-      await refreshAccessToken()
-      return apiRequest(path, options, false)
-    } catch (error) {
+  if (response.status === 401 && !isAuthRoute && accessToken) {
+    if (!retry) {
       accessToken = null
-      throw error
+      window.dispatchEvent(new Event('lastbite:auth-expired'))
+    } else {
+      try {
+        await refreshAccessToken()
+        return apiRequest(path, options, false)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          accessToken = null
+          window.dispatchEvent(new Event('lastbite:auth-expired'))
+        }
+        throw error
+      }
     }
   }
   if (!response.ok || !payload?.success) {
-    throw new ApiError(payload?.message || response.statusText || 'Request failed.', response.status, payload?.errors)
+    const message = response.status >= 500
+      ? 'The LastBite service could not process your request. Please try again shortly.'
+      : payload?.message === 'Validation failed.' && Array.isArray(payload.errors)
+      ? payload.errors.join(' ')
+      : payload?.message || response.statusText || 'Request failed.'
+    throw new ApiError(message, response.status, payload?.errors)
   }
   return payload.data
 }

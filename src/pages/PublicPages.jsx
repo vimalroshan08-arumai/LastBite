@@ -37,7 +37,7 @@ function PublicFooter() {
       <div className="footer-main">
         <div className="footer-brand-block"><Brand inverse /><p>Good food, shared locally.<br />Less waste, one pickup at a time.</p></div>
         <div className="footer-column"><strong>Explore</strong><a href="/#how-it-works">About</a><a href="/#how-it-works">How it works</a><a href="/#for-shops">For shops</a><Link to="/browse">Browse food</Link></div>
-        <div className="footer-column"><strong>Help</strong><a href="mailto:hello@lastbite.example">Contact</a><a href="mailto:help@lastbite.example">Help centre</a><Link to="/admin">Platform status</Link></div>
+        <div className="footer-column"><strong>Help</strong><a href="tel:+919487620467">Call customer care</a><a href="tel:+919487620467">+91 9487620467</a><Link to="/admin">Platform status</Link></div>
         <div className="footer-column"><strong>Good to know</strong><Link to="/legal/terms">Terms</Link><Link to="/legal/privacy">Privacy</Link><a href="https://www.instagram.com/" target="_blank" rel="noreferrer">Instagram <ArrowUpRight size={13} /></a></div>
       </div>
       <div className="footer-bottom"><span>© 2026 LastBite.</span><span>Impact estimates are illustrative.</span><a href="https://unsplash.com" target="_blank" rel="noreferrer">Food photography via Unsplash</a></div>
@@ -112,6 +112,7 @@ export function SignInPage() {
   const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState('')
   const [role, setRole] = useState(params.get('role') === 'shop' ? 'shop' : 'shopper')
+  const submitting = useRef(false)
 
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID || !googleButtonRef.current) return
@@ -132,7 +133,7 @@ export function SignInPage() {
             .then(() => {
               toast.success('Signed in with Google.')
               const next = location.state?.from
-              navigate(typeof next === 'string' && next.startsWith('/') ? next : role === 'shop' ? '/shop' : '/shopper')
+              navigate(typeof next === 'string' && next.startsWith('/') ? next : role === 'shop' ? '/shop/profile' : '/shopper/profile')
             })
             .catch((error) => {
               toast.error(error.message || 'Google sign-in is unavailable.')
@@ -158,21 +159,24 @@ export function SignInPage() {
 
   async function submit(event) {
     event.preventDefault()
+    if (submitting.current) return
     setError('')
     const form = new FormData(event.currentTarget)
     const email = String(form.get('email') || '').trim()
     const password = String(form.get('password') || '')
     if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 8) return setError('Invalid email or password. Use a valid email and at least 8 password characters.')
     const remember = form.get('remember') === 'on'
+    submitting.current = true
     setLoading(true)
     try {
       await login({ email, password, remember, role })
       toast.success('Welcome back.')
       const next = location.state?.from
-      navigate(typeof next === 'string' && next.startsWith('/') ? next : role === 'shop' ? '/shop' : '/shopper')
+      navigate(typeof next === 'string' && next.startsWith('/') ? next : role === 'shop' ? '/shop/profile' : '/shopper/profile')
     } catch (requestError) {
       setError(requestError.message || 'Sign-in failed. Please try again.')
     } finally {
+      submitting.current = false
       setLoading(false)
     }
   }
@@ -181,7 +185,7 @@ export function SignInPage() {
     toast.error('Google sign-in is not configured. Sign in with your email and password.')
   }
 
-  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button></div><form className="form-stack" onSubmit={submit} noValidate><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 8 characters" required minLength={8} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><Link className="link-button" to="/forgot-password">Forgot password?</Link></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading || googleLoading}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form>{GOOGLE_CLIENT_ID ? <div className="google-oauth-button" ref={googleButtonRef} aria-label="Continue with Google" /> : <button className="button button--google button--full" type="button" onClick={continueWithGoogle} disabled={loading || googleLoading}><span className="google-g">G</span> {googleLoading ? 'Connecting…' : 'Continue with Google'}</button>}<p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
+  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button></div><form className="form-stack" onSubmit={submit}><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 8 characters" required minLength={8} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><Link className="link-button" to="/forgot-password">Forgot password?</Link></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading || googleLoading}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form>{GOOGLE_CLIENT_ID ? <div className="google-oauth-button" ref={googleButtonRef} aria-label="Continue with Google" /> : <button className="button button--google button--full" type="button" onClick={continueWithGoogle} disabled={loading || googleLoading}><span className="google-g">G</span> {googleLoading ? 'Connecting…' : 'Continue with Google'}</button>}<p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
 }
 
 export function RegisterPage() {
@@ -192,22 +196,31 @@ export function RegisterPage() {
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
   const { register } = useApp()
+  const submitting = useRef(false)
 
   async function submit(event) {
     event.preventDefault()
+    if (submitting.current) return
     setError('')
-    if (!event.currentTarget.reportValidity()) return
+    if (!event.currentTarget.reportValidity()) {
+      setError('Complete the required fields and check that each value is valid.')
+      return
+    }
     const data = Object.fromEntries(new FormData(event.currentTarget).entries())
     if (!/^\S+@\S+\.\S+$/.test(data.email)) return setError('Enter a valid email address.')
     if (data.password !== data.confirmPassword) return setError('Those passwords don’t match yet.')
+    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/.test(data.password)) return setError('Use at least 8 characters, including a letter and a number.')
     if (!data.terms) return setError('Please accept the terms to continue.')
+    submitting.current = true
     setLoading(true)
     try {
       await register({ ...data, role })
+      toast.success('Your account has been created.')
       navigate(`/onboarding/${role}`)
     } catch (requestError) {
       setError(requestError.message || 'Account creation failed. Please try again.')
     } finally {
+      submitting.current = false
       setLoading(false)
     }
   }

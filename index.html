@@ -9,6 +9,15 @@
     <meta name="theme-color" content="#184a37" />
     <meta name="page-type" content="software" />
     <meta name="site-kind" content="software" />
+    <script>
+      try {
+        const theme = localStorage.getItem('lastbite-theme-preference') === 'light' ? 'light' : 'dark'
+        document.documentElement.dataset.theme = theme
+        document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#111713' : '#fbfaf6'
+      } catch {
+        document.documentElement.dataset.theme = 'dark'
+      }
+    </script>
     <title>LastBite | Good food, one more chance</title>
   </head>
   <body>

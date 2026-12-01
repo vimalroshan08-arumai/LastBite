@@ -51,6 +51,16 @@ function responseItems(response) {
   return Array.isArray(response) ? response : response?.items || []
 }
 
+const THEME_STORAGE_KEY = 'lastbite-theme-preference'
+
+function getSavedTheme() {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark'
+  } catch {
+    return 'dark'
+  }
+}
+
 export function AppProvider({ children }) {
   const [user, setUser] = useState(null)
   const [listings, setListings] = useState([])
@@ -64,6 +74,33 @@ export function AppProvider({ children }) {
   const [unreadNotifications, setUnreadNotifications] = useState(0)
   const [ready, setReady] = useState(false)
   const [apiError, setApiError] = useState('')
+  const [theme, setTheme] = useState(getSavedTheme)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem(THEME_STORAGE_KEY, theme)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#111713' : '#fbfaf6')
+  }, [theme])
+
+  const clearSession = useCallback(() => {
+    clearAccessToken()
+    setUser(null)
+    setListings([])
+    setOrders([])
+    setFavorites([])
+    setPreferences({})
+    setImpact(null)
+    setMonthlyImpact([])
+    setRecentImpact([])
+    setNotifications([])
+    setUnreadNotifications(0)
+    setApiError('')
+  }, [])
+
+  useEffect(() => {
+    window.addEventListener('lastbite:auth-expired', clearSession)
+    return () => window.removeEventListener('lastbite:auth-expired', clearSession)
+  }, [clearSession])
 
   const hydratePrivateData = useCallback(async (sessionUser) => {
     if (!sessionUser) return
@@ -131,26 +168,36 @@ export function AppProvider({ children }) {
     let active = true
     async function bootstrap() {
       let sessionUser = null
+      let canLoadListings = true
       try {
         const session = await api.auth.refresh()
         if (!active) return
         setAccessToken(session.accessToken)
         const result = await api.auth.session()
         sessionUser = result.user
+        setUser({
+          id: sessionUser.id,
+          role: frontendRole(sessionUser.role),
+          name: sessionUser.name,
+          email: sessionUser.email,
+          phone: sessionUser.phone,
+        })
       } catch (error) {
         if (error?.status !== 401 && active) setApiError(error.message)
+        if (!error?.status || error.status >= 500) canLoadListings = false
       }
 
-      try {
-        const response = await api.listings.list({ limit: 100, page: 1 })
-        if (!active) return
-        setListings(responseItems(response))
-        if (sessionUser) await hydratePrivateData(sessionUser)
-      } catch (error) {
-        if (active) setApiError(error.message)
-      } finally {
-        if (active) setReady(true)
+      if (canLoadListings) {
+        try {
+          const response = await api.listings.list({ limit: 100, page: 1 })
+          if (!active) return
+          setListings(responseItems(response))
+          if (sessionUser) await hydratePrivateData(sessionUser)
+        } catch (error) {
+          if (active) setApiError(error.message)
+        }
       }
+      if (active) setReady(true)
     }
     void bootstrap()
     return () => { active = false }
@@ -158,10 +205,26 @@ export function AppProvider({ children }) {
 
   const authenticate = useCallback(async (result) => {
     setAccessToken(result.accessToken)
-    await hydratePrivateData(result.user)
+    const signedInUser = {
+      id: result.user.id,
+      role: frontendRole(result.user.role),
+      name: result.user.name,
+      email: result.user.email,
+      phone: result.user.phone,
+    }
+    setUser(signedInUser)
     setApiError('')
-    return result.user
+    try {
+      await hydratePrivateData(result.user)
+    } catch (error) {
+      setApiError(`Signed in, but account data could not be loaded: ${error.message}`)
+    }
+    return signedInUser
   }, [hydratePrivateData])
+
+  const toggleTheme = useCallback(() => {
+    setTheme((current) => current === 'dark' ? 'light' : 'dark')
+  }, [])
 
   const login = useCallback(async ({ email, password, role, remember }) => {
     const result = await api.auth.login({
@@ -208,19 +271,10 @@ export function AppProvider({ children }) {
     } catch (error) {
       failure = error
     } finally {
-      clearAccessToken()
-      setUser(null)
-      setListings([])
-      setOrders([])
-      setFavorites([])
-      setImpact(null)
-      setMonthlyImpact([])
-      setRecentImpact([])
-      setNotifications([])
-      setUnreadNotifications(0)
+      clearSession()
     }
     if (failure) throw failure
-  }, [])
+  }, [clearSession])
 
   const searchListings = useCallback(async (params) => {
     const response = await api.listings.list({ ...params, limit: 100 })
@@ -417,10 +471,12 @@ export function AppProvider({ children }) {
     recentImpact,
     notifications,
     unreadNotifications,
+    theme,
     ready,
     apiError,
     login,
     register,
+    toggleTheme,
     googleLogin,
     logout,
     refreshData,
@@ -448,7 +504,8 @@ export function AppProvider({ children }) {
     changePassword: api.auth.changePassword,
   }), [
     user, listings, orders, favorites, preferences, impact, monthlyImpact, recentImpact,
-    notifications, unreadNotifications, ready, apiError, login, register,
+    notifications, unreadNotifications, theme, ready, apiError, login, register,
+    toggleTheme,
     googleLogin, logout, refreshData, searchListings, loadListing,
     toggleFavorite, createReservation, getReservation, cancelReservation,
     updateReservation, reportReservation, saveListing, changeListingStatus,

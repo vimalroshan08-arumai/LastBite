@@ -54,7 +54,7 @@ Stop with `Ctrl+C`; `docker compose down` stops containers but preserves named v
    pnpm dev
    ```
 
-Set `VITE_API_BASE_URL` in the frontend environment if the API is not at `http://localhost:3000/api/v1`. `SEED_DEMO_DATA=true` is required for the local seed and the seed script refuses to run when `NODE_ENV=production`.
+In local development, Vite proxies `/api` to `http://localhost:3000`, keeping refresh-token cookies same-origin. For a production frontend, set `VITE_API_BASE_URL` to the API's `/api/v1` URL and configure the frontend/API on the same site so the HttpOnly refresh cookie is sent. Set `API_PROXY_TARGET` only when the Vite server cannot reach the API at `http://localhost:3000` (Compose uses `http://api:3000`). `SEED_DEMO_DATA=true` is required for the local seed and the seed script refuses to run when `NODE_ENV=production`.
 
 ## Validation
 
@@ -79,6 +79,7 @@ npx prisma validate
 - Success envelope: `{ "success": true, "message": "...", "data": ... }`.
 - Errors use a consistent error envelope with a request ID. DTO validation rejects unknown fields.
 - Access JWTs are held in frontend memory. Rotating refresh tokens are stored hashed server-side and sent using an HttpOnly cookie.
+- Local development uses a same-origin Vite `/api` proxy so refresh cookies work on both `localhost` and `127.0.0.1`. Appearance defaults to dark and the explicit light/dark choice is stored locally, not in the account profile.
 - PostgreSQL/Prisma is the source of truth for users, listings, favorites, reservations, notifications, and estimated impact.
 - Redis/BullMQ handles reservation expiry, listing expiry, reminders, and image cleanup.
 - Reservation stock changes are transactionally locked; collection codes are verified using hashes and only exposed to the shopper.
