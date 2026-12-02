@@ -235,7 +235,7 @@ After each provider is provisioned:
 4. Deploy Vercel with the matching `VITE_API_BASE_URL`.
 5. Test shopper/shop registration, login, refresh, logout, duplicate/invalid
    credentials, role-protected routes, listings, favorites, reservation
-   lifecycle, shop orders/collection, impact, R2 upload/read, theme, and a
+   lifecycle, shop orders/collection, impact, R2 upload/read, and a
    page refresh before using demo accounts.
 6. Confirm the scheduled endpoint rejects missing/wrong secrets and that the
    scheduler can invoke it and retry errors.

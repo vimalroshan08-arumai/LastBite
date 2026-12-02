@@ -324,7 +324,7 @@ function ImpactMetric({ title, value, meta, icon }) {
 }
 
 export function ShopperProfilePage() {
-  const { user, preferences, savePreferences, saveShopperProfile, logout, changePassword, theme, toggleTheme } = useApp()
+  const { user, preferences, savePreferences, saveShopperProfile, logout, changePassword } = useApp()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(user?.name || '')

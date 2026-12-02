@@ -80,7 +80,7 @@ npx prisma validate
 - Success envelope: `{ "success": true, "message": "...", "data": ... }`.
 - Errors use a consistent error envelope with a request ID. DTO validation rejects unknown fields.
 - Access JWTs are held in frontend memory. Rotating refresh tokens are stored hashed server-side and sent using an HttpOnly cookie.
-- Local development uses a same-origin Vite `/api` proxy so refresh cookies work on both `localhost` and `127.0.0.1`. Appearance defaults to dark and the explicit light/dark choice is stored locally, not in the account profile.
+- Local development uses a same-origin Vite `/api` proxy so refresh cookies work on both `localhost` and `127.0.0.1`. The application uses a permanent light theme with no user-selectable appearance preference.
 - PostgreSQL/Prisma is the source of truth for users, listings, favorites, reservations, notifications, and estimated impact.
 - Redis/BullMQ handles reservation expiry, listing expiry, reminders, and image cleanup.
 - Reservation stock changes are transactionally locked; collection codes are verified using hashes and only exposed to the shopper.

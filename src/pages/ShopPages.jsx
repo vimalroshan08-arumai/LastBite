@@ -320,7 +320,7 @@ function ShopMetric({ label, value, note, icon }) {
 }
 
 export function ShopProfilePage() {
-  const { user, saveShopProfile, savePreferences, preferences, changePassword, theme, toggleTheme } = useApp()
+  const { user, saveShopProfile, savePreferences, preferences, changePassword } = useApp()
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
@@ -378,7 +378,7 @@ export function ShopProfilePage() {
         <label className="profile-toggle"><span><strong>Pickup reminders</strong><small>Before the collection window starts.</small></span><input type="checkbox" checked={preferences.pickupReminders ?? true} onChange={(event) => updateShopPreference({ pickupReminders: event.target.checked })} /></label>
         <label className="profile-toggle"><span><strong>Weekly impact summary</strong><small>Updates based on completed pickups.</small></span><input type="checkbox" checked={preferences.weeklyImpact ?? false} onChange={(event) => updateShopPreference({ weeklyImpact: event.target.checked })} /></label>
       </section>
-      <section className="shop-panel"><h2>Account & support</h2><label className="profile-toggle"><span><strong>Appearance</strong><small>Choose how LastBite looks on your device. Currently {theme}.</small></span><input className="theme-toggle" type="checkbox" role="switch" aria-label={`Appearance: ${theme} theme`} aria-checked={theme === 'dark'} checked={theme === 'dark'} onChange={toggleTheme} /></label><button className="profile-setting-link" onClick={() => setPasswordOpen(!passwordOpen)}><span>Password and security<small>Manage your sign-in details.</small></span><ArrowRight size={15} /></button>
+      <section className="shop-panel"><h2>Account & support</h2><button className="profile-setting-link" onClick={() => setPasswordOpen(!passwordOpen)}><span>Password and security<small>Manage your sign-in details.</small></span><ArrowRight size={15} /></button>
         {passwordOpen && <form className="form-stack" onSubmit={changeShopPassword}><label>Current password<input name="currentPassword" type="password" autoComplete="current-password" required /></label><label>New password<input name="newPassword" type="password" autoComplete="new-password" minLength={8} required /></label><label>Confirm new password<input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} required /></label>{passwordError && <p className="form-error" role="alert">{passwordError}</p>}<button className="button button--green" type="submit">Change password</button></form>}
         <div className="profile-setting-link"><span>Food categories<small>{user?.foodCategories?.join(' · ') || 'Set by your shop profile'}</small></span></div>
         <a className="profile-setting-link" href="tel:+919487620467"><span>Help and support<small>Call +91 9487620467</small></span><ArrowRight size={15} /></a>

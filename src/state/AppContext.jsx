@@ -51,16 +51,6 @@ function responseItems(response) {
   return Array.isArray(response) ? response : response?.items || []
 }
 
-const THEME_STORAGE_KEY = 'lastbite-theme-preference'
-
-function getSavedTheme() {
-  try {
-    return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark'
-  } catch {
-    return 'dark'
-  }
-}
-
 export function AppProvider({ children }) {
   const [user, setUser] = useState(null)
   const [listings, setListings] = useState([])
@@ -74,14 +64,6 @@ export function AppProvider({ children }) {
   const [unreadNotifications, setUnreadNotifications] = useState(0)
   const [ready, setReady] = useState(false)
   const [apiError, setApiError] = useState('')
-  const [theme, setTheme] = useState(getSavedTheme)
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem(THEME_STORAGE_KEY, theme)
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#111713' : '#fbfaf6')
-  }, [theme])
-
   const clearSession = useCallback(() => {
     clearAccessToken()
     setUser(null)
@@ -221,10 +203,6 @@ export function AppProvider({ children }) {
     }
     return signedInUser
   }, [hydratePrivateData])
-
-  const toggleTheme = useCallback(() => {
-    setTheme((current) => current === 'dark' ? 'light' : 'dark')
-  }, [])
 
   const login = useCallback(async ({ email, password, role, remember }) => {
     const result = await api.auth.login({
@@ -471,12 +449,10 @@ export function AppProvider({ children }) {
     recentImpact,
     notifications,
     unreadNotifications,
-    theme,
     ready,
     apiError,
     login,
     register,
-    toggleTheme,
     googleLogin,
     logout,
     refreshData,
@@ -504,8 +480,7 @@ export function AppProvider({ children }) {
     changePassword: api.auth.changePassword,
   }), [
     user, listings, orders, favorites, preferences, impact, monthlyImpact, recentImpact,
-    notifications, unreadNotifications, theme, ready, apiError, login, register,
-    toggleTheme,
+    notifications, unreadNotifications, ready, apiError, login, register,
     googleLogin, logout, refreshData, searchListings, loadListing,
     toggleFavorite, createReservation, getReservation, cancelReservation,
     updateReservation, reportReservation, saveListing, changeListingStatus,
