@@ -68,7 +68,7 @@ cd backend
 npm test
 npm run build
 $env:DATABASE_URL="postgresql://lastbite:lastbite@localhost:5432/lastbite"
-$env:DIRECT_DATABASE_URL="postgresql://lastbite:lastbite@localhost:5432/lastbite"
+$env:DIRECT_URL="postgresql://lastbite:lastbite@localhost:5432/lastbite"
 npx prisma validate
 ```
 

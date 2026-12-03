@@ -35,6 +35,7 @@ jobs:
         working-directory: backend
     env:
       DATABASE_URL: postgresql://lastbite:lastbite@localhost:5432/lastbite
+      DIRECT_URL: postgresql://lastbite:lastbite@localhost:5432/lastbite
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

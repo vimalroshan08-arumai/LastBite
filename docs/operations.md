@@ -48,13 +48,13 @@ share a site with a separately hosted API. Use distinct database URLs, Redis,
 JWT secrets, storage buckets/credentials, and API URLs for Preview and
 Production.
 
-Required private backend variables are `DATABASE_URL`, `DIRECT_DATABASE_URL`, `REDIS_URL`,
+Required private backend variables are `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`,
 `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COLLECTION_CODE_KEY`,
 `STORAGE_BUCKET`, and `STORAGE_PUBLIC_URL`. `CORS_ORIGIN` must be set for
 deployed frontend origins. Configure `STORAGE_ENDPOINT` when storage is not
 AWS S3, and configure `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY` together
 when the backend does not use a cloud task role. See `backend/.env.example` for
-the complete local runtime options. `DIRECT_DATABASE_URL` is the Prisma migration
+the complete local runtime options. `DIRECT_URL` is the Prisma migration
 connection, while the runtime uses `DATABASE_URL`.
 
 No Vercel project, API service, hosted database, Redis, bucket, domain, or

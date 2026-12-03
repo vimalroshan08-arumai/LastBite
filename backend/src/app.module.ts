@@ -20,7 +20,7 @@ import { AssistantModule } from './assistant/assistant.module';
 function validateEnvironment(config: Record<string, unknown>) {
   const required = [
     'DATABASE_URL',
-    'DIRECT_DATABASE_URL',
+    'DIRECT_URL',
     'REDIS_URL',
     'JWT_ACCESS_SECRET',
     'JWT_REFRESH_SECRET',

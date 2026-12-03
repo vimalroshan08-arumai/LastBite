@@ -19,7 +19,7 @@ describe('shared module wiring', () => {
           ignoreEnvFile: true,
           load: [() => ({
             REDIS_URL: 'redis://127.0.0.1:6379',
-            DIRECT_DATABASE_URL: 'postgresql://test:test@127.0.0.1:5432/test',
+            DIRECT_URL: 'postgresql://test:test@127.0.0.1:5432/test',
             STORAGE_BUCKET: 'test-bucket',
             STORAGE_PUBLIC_URL: 'http://127.0.0.1:9000',
             STORAGE_PUBLIC_ENDPOINT: 'http://127.0.0.1:9000',

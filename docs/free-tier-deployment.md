@@ -17,13 +17,16 @@ No provider resources or credentials are provisioned by this repository.
 
 Create a Supabase project and apply the schema from the backend using its
 connection details. For Prisma, use the Supabase transaction-pooler URL (port
-6543) as `DATABASE_URL`, adding `pgbouncer=true&sslmode=require`. Use the direct
-database connection (port 5432) as `DIRECT_DATABASE_URL`, adding
-`sslmode=require`. Encode reserved characters in credentials as URL-encoded
+6543) as `DATABASE_URL`, including `pgbouncer=true&sslmode=require`. Use the
+direct database connection as `DIRECT_URL` for migrations when the deployment
+supports IPv6 (or the project's IPv4 add-on). For IPv4-only deployments, use the
+Supabase session-mode pooler URL (port 5432) for `DIRECT_URL`. Copy both
+connection strings from the Supabase dashboard; do not construct their hosts or
+usernames manually. Encode reserved characters in credentials as URL-encoded
 values. Do not use a local PostgreSQL URL in Render.
 
-From `backend/`, after setting both values in a local ignored `.env` or the
-deployment environment:
+From `backend/`, after setting `DATABASE_URL` and `DIRECT_URL` in a local
+ignored `.env` or the deployment environment:
 
 ```powershell
 npx prisma generate
@@ -33,10 +36,10 @@ npx prisma migrate deploy
 `migrate deploy` applies checked-in migrations without creating or resetting
 production data. Run it as a reviewed release step after provisioning the
 database, not as part of the Vercel frontend build or automatically at API
-startup. The first checked-in migration is
-`backend/prisma/migrations/20261130120000_init`. `DIRECT_DATABASE_URL` is used
-for direct migration connections; Prisma Client runtime queries use
-`DATABASE_URL`.
+startup. The checked-in migrations are
+`backend/prisma/migrations/20261130120000_init` and
+`backend/prisma/migrations/20261201200000_assistant`. `DIRECT_URL` is the Prisma
+migration connection; Prisma Client runtime queries use `DATABASE_URL`.
 
 The free Supabase plan may pause inactive projects and has limited database
 storage/backups. A paused or exhausted project will fail `/ready` and
@@ -80,7 +83,7 @@ create a Node web service manually with:
 - Free plan for demonstration only
 
 Set all private variables from `backend/.env.example` in the Render dashboard.
-At minimum: `DATABASE_URL`, `DIRECT_DATABASE_URL`, `REDIS_URL`,
+At minimum: `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`,
 `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COLLECTION_CODE_KEY`,
 `STORAGE_ENDPOINT`, `STORAGE_PUBLIC_URL`, `STORAGE_BUCKET`,
 `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `CORS_ORIGIN`, and `FRONTEND_URL`.
@@ -200,7 +203,7 @@ returns a clear configuration error rather than a mock answer.
 
 - `NODE_ENV=production`
 - `DATABASE_URL`: Supabase transaction pooler URL with SSL and `pgbouncer=true`.
-- `DIRECT_DATABASE_URL`: Supabase direct URL with SSL for migrations.
+- `DIRECT_URL`: Supabase direct or session-mode pooler URL with SSL for migrations.
 - `REDIS_URL`: Upstash `rediss://` URL.
 - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COLLECTION_CODE_KEY`: distinct
   random secrets, at least 32 characters.
@@ -228,7 +231,7 @@ actual `.env` files.
 After each provider is provisioned:
 
 1. Apply `npx prisma migrate deploy` from `backend/` against the staging
-   `DIRECT_DATABASE_URL`.
+   `DIRECT_URL`.
 2. Deploy Render and confirm `/health` and `/ready`.
 3. Configure exact `CORS_ORIGIN`/`FRONTEND_URL`; check a browser preflight and
    credentialed auth request.
