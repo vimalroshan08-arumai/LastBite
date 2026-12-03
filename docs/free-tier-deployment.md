@@ -9,7 +9,7 @@ availability guarantee:
 | NestJS API | Render Free Web Service | Sleeps when idle; first request may be slow. |
 | PostgreSQL | Supabase Free | Use the pooled URL for runtime and direct URL for Prisma migrations. |
 | Redis | Upstash Free | Set `REDIS_URL` to the TLS `rediss://` connection string. |
-| Images | Cloudflare R2 | S3-compatible signed uploads; configure a public custom domain for reads. |
+| Images | Supabase Storage | Signed uploads to the public `lastbite-media` bucket; the server key stays backend-only. |
 
 No provider resources or credentials are provisioned by this repository.
 
@@ -29,16 +29,17 @@ From `backend/`, after setting `DATABASE_URL` and `DIRECT_URL` in a local
 ignored `.env` or the deployment environment:
 
 ```powershell
-npx prisma generate
-npx prisma migrate deploy
+corepack pnpm exec prisma generate
+corepack pnpm exec prisma migrate deploy
 ```
 
 `migrate deploy` applies checked-in migrations without creating or resetting
 production data. Run it as a reviewed release step after provisioning the
 database, not as part of the Vercel frontend build or automatically at API
 startup. The checked-in migrations are
-`backend/prisma/migrations/20261130120000_init` and
-`backend/prisma/migrations/20261201200000_assistant`. `DIRECT_URL` is the Prisma
+`backend/prisma/migrations/20261130120000_init`,
+`backend/prisma/migrations/20261201200000_assistant`, and
+`backend/prisma/migrations/20261202120000_profile_image_storage_keys`. `DIRECT_URL` is the Prisma
 migration connection; Prisma Client runtime queries use `DATABASE_URL`.
 
 The free Supabase plan may pause inactive projects and has limited database
@@ -54,21 +55,30 @@ Redis for reservation locks and BullMQ state. Test the selected Upstash plan
 against the BullMQ commands/connection counts used by this app before relying
 on the persistent worker.
 
-## 3. Cloudflare R2
+## 3. Supabase Storage
 
-Create a private R2 bucket, an access key limited to that bucket, and a public
-custom domain for image reads. Set `STORAGE_ENDPOINT` to
-`https://<account-id>.r2.cloudflarestorage.com`, `STORAGE_REGION=auto`,
-`STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, and `STORAGE_SECRET_KEY`. Set
-`STORAGE_PUBLIC_URL` to the HTTPS public custom domain (no bucket path) and
-`STORAGE_PUBLIC_PATH_STYLE=false`. Use `STORAGE_FORCE_PATH_STYLE=true` for the
-R2 S3 API. Keep the bucket's browser CORS policy limited to the exact Vercel
-origins and `PUT`/required headers. The backend returns short-lived signed
-upload URLs and enforces image MIME type and size; never expose R2 credentials
-to Vite.
+Use the Supabase project matching `DATABASE_URL` and `DIRECT_URL`. Create or
+verify the `lastbite-media` bucket and configure it as public for listing,
+shop, and profile images. Restrict it to `image/jpeg`, `image/png`, `image/webp`,
+and `image/avif`, with a 5 MB maximum upload size. Public buckets allow anyone
+with an image URL to read its objects; do not store private documents in this
+bucket.
 
-R2 account keys, public-domain setup, and bucket CORS must be completed in
-Cloudflare. The app does not create cloud buckets.
+Set these backend-only values in the Render dashboard and local
+`backend/.env`:
+
+```text
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_SECRET_KEY=<server-only Supabase secret>
+SUPABASE_STORAGE_BUCKET=lastbite-media
+STORAGE_PUBLIC_URL=https://<project-ref>.supabase.co/storage/v1/object/public/lastbite-media
+MAX_UPLOAD_BYTES=5242880
+```
+
+`SUPABASE_SERVICE_ROLE_KEY` is accepted as a legacy alias for
+`SUPABASE_SECRET_KEY`. The backend issues signed upload URLs and checks uploaded
+object metadata and owner paths. Never expose either server key through a
+`VITE_*` variable.
 
 ## 4. Render backend
 
@@ -76,22 +86,22 @@ Create a Render Blueprint from the repository root using `render.yaml`, or
 create a Node web service manually with:
 
 - Root directory: `backend`
-- Build command: `npm ci && npx prisma generate && npm run build`
-- Start command: `npm run start:prod`
+- Build command: `pnpm install --frozen-lockfile && pnpm exec prisma generate && pnpm run build`
+- Start command: `pnpm run start:prod`
 - Health check: `/health`
 - Node.js: 22 (also specified by `backend/package.json`)
 - Free plan for demonstration only
 
-Set all private variables from `backend/.env.example` in the Render dashboard.
+Set the required variables from `backend/.env.example` in the Render dashboard.
 At minimum: `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`,
 `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COLLECTION_CODE_KEY`,
-`STORAGE_ENDPOINT`, `STORAGE_PUBLIC_URL`, `STORAGE_BUCKET`,
-`STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `CORS_ORIGIN`, and `FRONTEND_URL`.
-Use separate Supabase databases, Redis credentials, R2 buckets/keys, and
+`SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`,
+`STORAGE_PUBLIC_URL`, `CORS_ORIGIN`, and `FRONTEND_URL`.
+Use separate Supabase databases, Storage buckets/keys, Redis credentials, and
 secrets for preview/staging and production. Keep `SEED_DEMO_DATA=false`.
 
 Render supplies `PORT`; the server binds to `0.0.0.0`. `/health` is liveness;
-`/ready` checks PostgreSQL, Redis, and R2. The API logs structured request
+`/ready` checks PostgreSQL, Redis, and Supabase Storage. The API logs structured request
 metadata and startup failures, and closes Prisma, Redis, storage and worker
 connections on shutdown.
 
@@ -131,7 +141,7 @@ VITE_API_BASE_URL=https://your-render-backend-url.onrender.com
 ```
 
 Set this independently in Vercel Preview and Production. Do not set private
-database, Redis, JWT, R2, email, or AI credentials as `VITE_*` variables. If
+database, Redis, JWT, Supabase secret, email, or AI credentials as `VITE_*` variables. If
 using Google Identity Services, `VITE_GOOGLE_CLIENT_ID` is a public client ID,
 not a client secret.
 
@@ -170,7 +180,7 @@ Production), never in Vercel:
   limited by IP using Redis).
 
 Apply the assistant tables before deploying the endpoint:
-`npx prisma generate` and `npx prisma migrate deploy` from `backend/`.
+`corepack pnpm exec prisma generate` and `corepack pnpm exec prisma migrate deploy` from `backend/`.
 Messages and limited live tool results are sent to Google Gemini; tell users
 not to provide credentials, payment data, or sensitive personal information.
 Conversation history is retained in the app database until the user deletes
@@ -213,24 +223,23 @@ returns a clear configuration error rather than a mock answer.
 - `RUN_BACKGROUND_WORKER=false` on Render Free.
 - `JOBS_CRON_SECRET`: random secret, at least 32 characters, when the worker is
   disabled.
-- `STORAGE_ENDPOINT`, `STORAGE_REGION=auto`, `STORAGE_BUCKET`,
-  `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_URL`,
-  `STORAGE_FORCE_PATH_STYLE=true`, `STORAGE_PUBLIC_PATH_STYLE=false`.
+- `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`,
+  `STORAGE_PUBLIC_URL`, `MAX_UPLOAD_BYTES`.
 - Optional operational values: `ACCESS_TOKEN_SECONDS`, `REFRESH_TOKEN_DAYS`,
   `PASSWORD_RESET_MINUTES`, `MAX_UPLOAD_BYTES`, `IMPACT_CO2E_KG_PER_KG`,
   `RESERVATION_HOLD_MINUTES`.
 - Optional assistant values: `AI_PROVIDER`, `AI_MODEL`, `GEMINI_API_KEY`,
   `AI_MAX_TOKENS`, `AI_TEMPERATURE`, `AI_MAX_REQUESTS_PER_USER`.
 
-For local development, copy `backend/.env.example` to ignored `backend/.env`;
-it contains local-only placeholders and MinIO-compatible settings. Never commit
-actual `.env` files.
+For local development, copy `backend/.env.example` to ignored `backend/.env`
+and supply valid Supabase and Upstash credentials. Never commit actual `.env`
+files.
 
 ## Verification and release
 
 After each provider is provisioned:
 
-1. Apply `npx prisma migrate deploy` from `backend/` against the staging
+1. Apply `corepack pnpm exec prisma migrate deploy` from `backend/` against the staging
    `DIRECT_URL`.
 2. Deploy Render and confirm `/health` and `/ready`.
 3. Configure exact `CORS_ORIGIN`/`FRONTEND_URL`; check a browser preflight and
@@ -238,7 +247,7 @@ After each provider is provisioned:
 4. Deploy Vercel with the matching `VITE_API_BASE_URL`.
 5. Test shopper/shop registration, login, refresh, logout, duplicate/invalid
    credentials, role-protected routes, listings, favorites, reservation
-   lifecycle, shop orders/collection, impact, R2 upload/read, and a
+   lifecycle, shop orders/collection, impact, Supabase Storage upload/read, and a
    page refresh before using demo accounts.
 6. Confirm the scheduled endpoint rejects missing/wrong secrets and that the
    scheduler can invoke it and retry errors.
@@ -249,12 +258,14 @@ forward-compatible fix.
 
 ## Features not present or live-verified
 
-The assistant backend and chat interface are implemented, but no Gemini key,
-database migration, or provider call has been live-verified. There is still no
-support-ticket API, customer-support email delivery, shop/profile image upload
-path, or functional Google token exchange. Password reset email delivery is
-also not wired to a provider. The API has a basic reservation issue-report
-route, and the frontend has a customer-care phone link; neither is a ticketing
-or human-handoff service. No provider, database, Redis, R2, Vercel, or Render
-services have been provisioned or smoke-tested. Do not treat this configuration
-as a verified deployment or production-ready service.
+The assistant backend and chat interface are implemented, but no Gemini key or
+provider call has been live-verified. Shop and profile image upload routes are
+implemented, but application-level authenticated uploads require a successful
+database connection and have not been verified by this guide. There is still
+no support-ticket API, customer-support email delivery, or functional Google
+token exchange. Password reset email delivery is also not wired to a provider.
+The API has a basic reservation issue-report route, and the frontend has a
+customer-care phone link; neither is a ticketing or human-handoff service.
+Service credentials and connectivity must be validated independently in each
+environment. Do not treat this configuration as a verified deployment or
+production-ready service.

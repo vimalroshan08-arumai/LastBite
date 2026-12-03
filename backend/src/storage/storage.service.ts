@@ -5,138 +5,140 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  CreateBucketCommand,
-  DeleteObjectCommand,
-  HeadObjectCommand,
-  ListObjectsV2Command,
-  HeadBucketCommand,
-  PutObjectCommand,
-  S3Client,
-} from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+};
+
+export type ImageScope = 'listings' | 'shops' | 'profiles';
 
 @Injectable()
 export class StorageService {
-  private readonly client: S3Client;
-  private readonly uploadClient: S3Client;
+  private readonly client: SupabaseClient;
   private readonly bucket: string;
   private readonly publicEndpoint: string;
-  private readonly publicPathStyle: boolean;
   private readonly maxBytes: number;
 
   constructor(config: ConfigService) {
-    this.bucket = config.getOrThrow<string>('STORAGE_BUCKET');
-    this.publicEndpoint = (
-      config.get<string>('STORAGE_PUBLIC_URL')
-      || config.getOrThrow<string>('STORAGE_PUBLIC_ENDPOINT')
-    ).replace(/\/$/, '');
-    this.publicPathStyle = config.get<string>('STORAGE_PUBLIC_PATH_STYLE') === 'true';
-    this.maxBytes = Number(config.get<string>('MAX_UPLOAD_BYTES') || 5_242_880);
-    const accessKeyId = config.get<string>('STORAGE_ACCESS_KEY');
-    const secretAccessKey = config.get<string>('STORAGE_SECRET_KEY');
-    if (Boolean(accessKeyId) !== Boolean(secretAccessKey)) {
-      throw new Error('STORAGE_ACCESS_KEY and STORAGE_SECRET_KEY must be configured together.');
+    const url = config.getOrThrow<string>('SUPABASE_URL');
+    const secret = config.get<string>('SUPABASE_SECRET_KEY')
+      || config.get<string>('SUPABASE_SERVICE_ROLE_KEY');
+    if (!secret) {
+      throw new Error('SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY must be configured.');
     }
-    const credentials = accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined;
-    this.client = new S3Client({
-      region: config.get<string>('STORAGE_REGION') || 'us-east-1',
-      endpoint: config.get<string>('STORAGE_ENDPOINT') || undefined,
-      forcePathStyle: config.get<string>('STORAGE_FORCE_PATH_STYLE') === 'true',
-      credentials,
-    });
-    this.uploadClient = new S3Client({
-      region: config.get<string>('STORAGE_REGION') || 'us-east-1',
-      endpoint: config.get<string>('STORAGE_UPLOAD_ENDPOINT') || undefined,
-      forcePathStyle: config.get<string>('STORAGE_FORCE_PATH_STYLE') === 'true',
-      credentials,
+    this.bucket = config.getOrThrow<string>('SUPABASE_STORAGE_BUCKET');
+    this.publicEndpoint = config.getOrThrow<string>('STORAGE_PUBLIC_URL').replace(/\/$/, '');
+    this.maxBytes = Number(config.get<string>('MAX_UPLOAD_BYTES') || 5_242_880);
+    this.client = createClient(url, secret, {
+      auth: { autoRefreshToken: false, persistSession: false },
     });
   }
 
   async ready() {
-    try {
-      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
-      return true;
-    } catch (error) {
-      const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
-      if (status === 404 || (error as { name?: string }).name === 'NotFound') return false;
-      throw new ServiceUnavailableException('Object storage is unavailable.', { cause: error });
+    const { data, error } = await this.client.storage.getBucket(this.bucket);
+    if (error) {
+      if (Number(error.statusCode) === 404) return false;
+      throw new ServiceUnavailableException('Supabase Storage is unavailable.', { cause: error });
     }
+    return Boolean(data);
   }
 
-  async ensureBucket() {
-    if (await this.ready()) return;
-    await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
-  }
-
-  async createUploadUrl(userId: string, contentType: string, sizeBytes: number) {
+  async createUploadUrl(
+    scope: ImageScope,
+    ownerId: string,
+    contentType: string,
+    sizeBytes: number,
+  ) {
     if (!IMAGE_TYPES.has(contentType)) {
       throw new BadRequestException('Only JPEG, PNG, WebP, or AVIF images are accepted.');
     }
     if (!Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > this.maxBytes) {
       throw new BadRequestException(`Image size must be between 1 byte and ${this.maxBytes} bytes.`);
     }
-    const extension = contentType.split('/')[1].replace('jpeg', 'jpg');
-    const key = `listing-images/${userId}/${randomUUID()}.${extension}`;
-    const command = new PutObjectCommand({
-      Bucket: this.bucket,
-      Key: key,
-      ContentType: contentType,
-      ContentLength: sizeBytes,
-    });
+
+    const key = `${scope}/${ownerId}/${randomUUID()}.${IMAGE_EXTENSIONS[contentType]}`;
+    const { data, error } = await this.client.storage.from(this.bucket).createSignedUploadUrl(key);
+    if (error) {
+      throw new ServiceUnavailableException('A Supabase Storage upload URL could not be created.', { cause: error });
+    }
     return {
       key,
-      uploadUrl: await getSignedUrl(this.uploadClient, command, { expiresIn: 300 }),
+      uploadUrl: data.signedUrl,
       publicUrl: this.publicUrl(key),
-      expiresInSeconds: 300,
+      expiresInSeconds: 7_200,
     };
   }
 
   publicUrl(key: string) {
-    const bucketPath = this.publicPathStyle ? `/${this.bucket}` : '';
-    return `${this.publicEndpoint}${bucketPath}/${key}`;
+    const path = key.split('/').map(encodeURIComponent).join('/');
+    return `${this.publicEndpoint}/${path}`;
   }
 
-  async validateUploadedObject(userId: string, key: string, contentType: string, sizeBytes: number) {
-    if (!key.startsWith(`listing-images/${userId}/`)) {
+  async validateUploadedObject(
+    scope: ImageScope,
+    ownerId: string,
+    key: string,
+    contentType: string,
+    sizeBytes: number,
+  ) {
+    const prefix = `${scope}/${ownerId}/`;
+    if (!key.startsWith(prefix) || key.slice(prefix.length).includes('/')) {
       throw new BadRequestException('Uploaded image does not belong to this account.');
     }
-    const object = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
-    if (object.ContentLength !== sizeBytes || object.ContentType !== contentType) {
+    const { data, error } = await this.client.storage.from(this.bucket).info(key);
+    if (error) {
+      if (Number(error.statusCode) === 404) {
+        throw new BadRequestException('Uploaded image was not found.');
+      }
+      throw new ServiceUnavailableException('The uploaded image could not be verified.', { cause: error });
+    }
+    if (data.size !== sizeBytes || data.contentType !== contentType) {
       throw new BadRequestException('Uploaded image metadata does not match the authorized upload.');
     }
-    if (!IMAGE_TYPES.has(object.ContentType || '') || sizeBytes > this.maxBytes) {
+    if (!IMAGE_TYPES.has(data.contentType) || data.size > this.maxBytes) {
       throw new BadRequestException('Uploaded image type or size is not allowed.');
     }
   }
 
   async deleteObject(key: string) {
-    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+    const { error } = await this.client.storage.from(this.bucket).remove([key]);
+    if (error) {
+      throw new ServiceUnavailableException('The image could not be deleted from Supabase Storage.', { cause: error });
+    }
   }
 
   async listExpiredImageKeys(olderThan: Date) {
     const keys: string[] = [];
-    let continuationToken: string | undefined;
-    do {
-      const page = await this.client.send(new ListObjectsV2Command({
-        Bucket: this.bucket,
-        Prefix: 'listing-images/',
-        ContinuationToken: continuationToken,
-      }));
-      keys.push(
-        ...(page.Contents ?? [])
-          .filter((object) => object.Key && object.LastModified && object.LastModified < olderThan)
-          .map((object) => object.Key!),
-      );
-      continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
-    } while (continuationToken);
+    await this.listExpiredInFolder('listings', olderThan, keys);
     return keys;
   }
 
-  async onModuleDestroy() {
-    this.client.destroy();
-    this.uploadClient.destroy();
+  private async listExpiredInFolder(folder: string, olderThan: Date, keys: string[]) {
+    const pageSize = 1_000;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await this.client.storage.from(this.bucket).list(folder, {
+        limit: pageSize,
+        offset,
+        sortBy: { column: 'name', order: 'asc' },
+      });
+      if (error) {
+        throw new ServiceUnavailableException('Supabase Storage objects could not be listed.', { cause: error });
+      }
+      for (const entry of data) {
+        const key = `${folder}/${entry.name}`;
+        if (!entry.id) {
+          await this.listExpiredInFolder(key, olderThan, keys);
+          continue;
+        }
+        const createdAt = entry.created_at || entry.updated_at;
+        if (createdAt && new Date(createdAt) < olderThan) keys.push(key);
+      }
+      if (data.length < pageSize) return;
+    }
   }
 }

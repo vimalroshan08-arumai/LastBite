@@ -4,8 +4,8 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm ci && npx prisma generate && npm run build
-    startCommand: npm run start:prod
+    buildCommand: pnpm install --frozen-lockfile && pnpm exec prisma generate && pnpm run build
+    startCommand: pnpm run start:prod
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -32,22 +32,14 @@ services:
         value: none
       - key: JOBS_CRON_SECRET
         sync: false
-      - key: STORAGE_ENDPOINT
+      - key: SUPABASE_URL
         sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: lastbite-media
       - key: STORAGE_PUBLIC_URL
         sync: false
-      - key: STORAGE_BUCKET
-        sync: false
-      - key: STORAGE_REGION
-        value: auto
-      - key: STORAGE_ACCESS_KEY
-        sync: false
-      - key: STORAGE_SECRET_KEY
-        sync: false
-      - key: STORAGE_FORCE_PATH_STYLE
-        value: "true"
-      - key: STORAGE_PUBLIC_PATH_STYLE
-        value: "false"
       - key: MAX_UPLOAD_BYTES
         value: "5242880"
       - key: ACCESS_TOKEN_SECONDS

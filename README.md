@@ -1,6 +1,6 @@
 # LastBite
 
-LastBite is a food-rescue marketplace: shops publish surplus food and shoppers reserve items for collection at a shop pickup window. The React/Vite frontend talks to a NestJS API backed by PostgreSQL, Redis/BullMQ, and S3-compatible object storage.
+LastBite is a food-rescue marketplace: shops publish surplus food and shoppers reserve items for collection at a shop pickup window. The React/Vite frontend talks to a NestJS API backed by PostgreSQL, Redis/BullMQ, and Supabase Storage.
 
 ## Local development
 
@@ -12,46 +12,37 @@ Requires Docker Desktop with Compose and Node.js only if you also run commands o
 docker compose up --build
 ```
 
+Before starting Compose, configure `backend/.env` with the Supabase database,
+Redis, and Storage credentials. Compose does not apply migrations or seed demo
+data automatically.
+
 Open:
 
 - Web app: http://localhost:5173
 - API docs: http://localhost:3000/docs
 - Liveness: http://localhost:3000/health
-- Readiness (PostgreSQL, Redis, and object storage): http://localhost:3000/ready
-- MinIO console: http://localhost:9001 (local-only credentials are in `docker-compose.yml`)
+- Readiness (PostgreSQL, Redis, and Supabase Storage): http://localhost:3000/ready
 
-Compose applies the Prisma migration and seeds two local accounts plus a verified demo shop/listing. Local credentials:
-
-| Account | Email                         | Password            |
-| ------- | ----------------------------- | ------------------- |
-| Shopper | `demo-shopper@lastbite.local` | `LocalOnlyPass123!` |
-| Shop    | `demo-shop@lastbite.local`    | `LocalOnlyPass123!` |
-
-These are disposable development-only credentials. Never reuse them outside local development. Compose uses local-only secrets and does not deploy cloud resources.
-
-Stop with `Ctrl+C`; `docker compose down` stops containers but preserves named volumes. To remove local database, Redis, and object-storage data, run `docker compose down --volumes` only when you intend to delete that development data.
+Stop with `Ctrl+C`; Compose uses the real services configured in the ignored
+backend environment file and does not seed or alter database data on startup.
 
 ### Run services on the host
 
-1. Start PostgreSQL, Redis, and an S3-compatible bucket (or use Compose for those dependencies).
-2. Copy `backend/.env.example` to `backend/.env` and set unique local secrets.
-3. Install and start the API:
+1. Configure the Supabase database, Upstash Redis, and Supabase Storage values in `backend/.env`.
+2. Install and start the API with Node.js 22 and pnpm:
 
    ```powershell
    cd backend
-   npm ci
-   npx prisma generate
-   npx prisma migrate deploy
-   $env:SEED_DEMO_DATA="true"
-   npm run prisma:seed
-   npm run start:dev
+   corepack pnpm install --frozen-lockfile
+   corepack pnpm exec prisma generate
+   corepack pnpm run start:dev
    ```
 
-4. In a separate terminal, install and start the web app:
+3. In a separate terminal, install and start the web app:
 
    ```powershell
-   pnpm install --frozen-lockfile
-   pnpm dev
+   corepack pnpm install --frozen-lockfile
+   corepack pnpm dev
    ```
 
 In local development, Vite proxies `/api` to `http://localhost:3000`, keeping refresh-token cookies same-origin. For a production frontend, set `VITE_API_BASE_URL` to the API's `/api/v1` URL and configure the frontend/API on the same site so the HttpOnly refresh cookie is sent. Set `API_PROXY_TARGET` only when the Vite server cannot reach the API at `http://localhost:3000` (Compose uses `http://api:3000`). `SEED_DEMO_DATA=true` is required for the local seed and the seed script refuses to run when `NODE_ENV=production`.
@@ -60,16 +51,14 @@ In local development, Vite proxies `/api` to `http://localhost:3000`, keeping re
 
 ```powershell
 # Frontend (repository root)
-pnpm lint
-pnpm build
+corepack pnpm lint
+corepack pnpm build
 
 # Backend
 cd backend
-npm test
-npm run build
-$env:DATABASE_URL="postgresql://lastbite:lastbite@localhost:5432/lastbite"
-$env:DIRECT_URL="postgresql://lastbite:lastbite@localhost:5432/lastbite"
-npx prisma validate
+corepack pnpm exec prisma validate
+corepack pnpm test
+corepack pnpm run build
 ```
 
 `npm audit` currently reports advisories in Prisma 6's configuration dependency tree (`deepmerge-ts` and `effect`). The available automated fix upgrades Prisma to v7, a breaking ORM/runtime change; do not apply `npm audit fix --force` without a planned Prisma 7 migration.
@@ -84,7 +73,7 @@ npx prisma validate
 - PostgreSQL/Prisma is the source of truth for users, listings, favorites, reservations, notifications, and estimated impact.
 - Redis/BullMQ handles reservation expiry, listing expiry, reminders, and image cleanup.
 - Reservation stock changes are transactionally locked; collection codes are verified using hashes and only exposed to the shopper.
-- Images use signed S3-compatible uploads. Local Compose configures MinIO; production should use an IAM task role and a private bucket/CDN.
+- Images use Supabase Storage signed uploads. The `lastbite-media` bucket is public for image display and enforces a 5 MB limit plus the supported image MIME types. Keep `SUPABASE_SECRET_KEY` server-side; `SUPABASE_SERVICE_ROLE_KEY` is accepted as a legacy alias.
 - Public listing search supports category, district, price, coordinates/radius, expiry window, and ordering. The client requests location only after a shopper explicitly chooses “Use my current location”.
 - Shop accounts start pending verification and cannot publish until verified.
 
@@ -92,7 +81,7 @@ See [API notes](./docs/api.md), [operations and deployment notes](./docs/operati
 
 ## LastBite assistant
 
-The floating assistant uses a backend-only Google Gemini adapter (`gemini-2.5-flash` by default), the existing listing/reservation/impact services, and a small curated help set. Configure `AI_PROVIDER`, `AI_MODEL`, `GEMINI_API_KEY`, `AI_MAX_TOKENS`, `AI_TEMPERATURE`, and `AI_MAX_REQUESTS_PER_USER` in `backend/.env`; never add an AI key to a `VITE_*` setting. Apply the new database migration with `npx prisma migrate deploy` before enabling the endpoint. Authenticated chat history is persisted and deletable; reservation cancellation and listing changes need explicit confirmation. See [assistant API and safety limits](./docs/api.md#lastbite-assistant).
+The floating assistant uses a backend-only Google Gemini adapter (`gemini-2.5-flash` by default), the existing listing/reservation/impact services, and a small curated help set. Configure `AI_PROVIDER`, `AI_MODEL`, `GEMINI_API_KEY`, `AI_MAX_TOKENS`, `AI_TEMPERATURE`, and `AI_MAX_REQUESTS_PER_USER` in `backend/.env`; never add an AI key to a `VITE_*` setting. Apply reviewed database migrations with `corepack pnpm exec prisma migrate deploy` before enabling the endpoint. Authenticated chat history is persisted and deletable; reservation cancellation and listing changes need explicit confirmation. See [assistant API and safety limits](./docs/api.md#lastbite-assistant).
 
 ## Deliberate provider and product boundaries
 
@@ -100,7 +89,7 @@ The floating assistant uses a backend-only Google Gemini adapter (`gemini-2.5-fl
 - Email delivery, push delivery, payment processing, and shop verification decisions need real providers/operations; no production provider credentials are included.
 - Impact figures are estimates derived from configured factors, not verified environmental claims.
 - Admin APIs exist, but the frontend admin area remains a placeholder.
-- No AWS resources are provisioned by this repository. CI validates code; production release/deployment requires the organization's AWS account, secrets, domain, and approval process.
+- `infra/aws/` is a legacy Terraform reference that still defines S3 resources; it is not the supported deployment path for the current Supabase Storage backend. CI validates code; production release/deployment still requires provisioned services, secrets, domains, and approval.
 - The assistant is not a full support-ticket or admin console. It can submit the existing shopper reservation issue report and operate a limited set of confirmed listing/reservation actions; streaming, human handoff, AI feedback, and admin/support-agent actions are not implemented.
 
 ## Project map
@@ -109,7 +98,7 @@ The floating assistant uses a backend-only Google Gemini adapter (`gemini-2.5-fl
 src/                         React/Vite app and API-backed workspace screens
 backend/src/                 NestJS modules, guards, services, and API
 backend/prisma/              PostgreSQL schema, migrations, and local seed
-docker-compose.yml           PostgreSQL, Redis, MinIO, API, and web
+docker-compose.yml           API and web using configured Supabase/Upstash services
 infra/aws/                   AWS deployment reference and Terraform starter
 docs/                        API and operations notes
 ```

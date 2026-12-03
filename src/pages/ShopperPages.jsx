@@ -6,6 +6,7 @@ import { ListingCard } from '../components/ListingCard.jsx'
 import { useApp } from '../state/useApp.js'
 import { CATEGORIES, DEFAULT_CITY, DEFAULT_DISTRICT, DEFAULT_RADIUS_KM } from '../data/mockData.js'
 import { formatINR } from '../utils/currency.js'
+import { validateImageFile } from '../utils/imageFile.js'
 
 const Area = lazy(() => import('recharts').then((module) => ({ default: module.Area })))
 const AreaChart = lazy(() => import('recharts').then((module) => ({ default: module.AreaChart })))
@@ -324,71 +325,42 @@ function ImpactMetric({ title, value, meta, icon }) {
 }
 
 export function ShopperProfilePage() {
-  const { user, preferences, savePreferences, saveShopperProfile, logout, changePassword } = useApp()
-  const navigate = useNavigate()
-  const [editing, setEditing] = useState(false)
-  const [name, setName] = useState(user?.name || '')
-  const [phone, setPhone] = useState(user?.phone || '')
-  const [city, setCity] = useState(user?.city || DEFAULT_CITY)
-  const [district, setDistrict] = useState(user?.district || DEFAULT_DISTRICT)
-  const [saved, setSaved] = useState(false)
-  const [passwordOpen, setPasswordOpen] = useState(false)
-  const [passwordError, setPasswordError] = useState('')
-  async function save(event) {
-    event.preventDefault()
+  const { user, uploadShopperImage, removeShopperImage } = useApp()
+  const [uploadingImage, setUploadingImage] = useState(false)
+  async function changeProfileImage(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const validationError = validateImageFile(file)
+    if (validationError) return toast.error(validationError)
+    setUploadingImage(true)
     try {
-      await saveShopperProfile({ name, phone, city, district })
-      setEditing(false)
-      setSaved(true)
-      toast.success('Profile updated.')
+      await uploadShopperImage(file)
+      toast.success('Profile image updated.')
     } catch (error) {
-      toast.error(error.message || 'Profile could not be saved.')
+      toast.error(error.message || 'Profile image could not be uploaded.')
+    } finally {
+      setUploadingImage(false)
     }
   }
-  async function saveLocation() {
-    if (!navigator.geolocation) return toast.error('This browser does not provide location access.')
-    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
-      try {
-        await saveShopperProfile({ latitude: coords.latitude, longitude: coords.longitude })
-        toast.success('Your location is ready for distance filtering.')
-      } catch (error) {
-        toast.error(error.message || 'Location could not be saved.')
-      }
-    }, (error) => toast.error(error.message || 'Location permission was not granted.'))
-  }
-  async function updatePreference(values) {
+  async function deleteProfileImage() {
     try {
-      await savePreferences(values)
+      await removeShopperImage()
+      toast.success('Profile image removed.')
     } catch (error) {
-      toast.error(error.message || 'Preference could not be saved.')
+      toast.error(error.message || 'Profile image could not be removed.')
     }
   }
-  async function updatePassword(event) {
-    event.preventDefault()
-    const formElement = event.currentTarget
-    const form = new FormData(formElement)
-    const currentPassword = String(form.get('currentPassword') || '')
-    const newPassword = String(form.get('newPassword') || '')
-    if (newPassword !== form.get('confirmPassword')) return setPasswordError('Those passwords don’t match.')
-    setPasswordError('')
-    try {
-      await changePassword({ currentPassword, newPassword })
-      formElement.reset()
-      setPasswordOpen(false)
-      toast.success('Password changed.')
-    } catch (error) {
-      setPasswordError(error.message || 'Password could not be changed.')
-    }
-  }
-  async function signOut() {
-    try {
-      await logout()
-      navigate('/')
-    } catch (error) {
-      toast.error(error.message || 'Could not revoke your session.')
-      navigate('/')
-    }
-  }
+  return <>
+    <div className="page-welcome"><div><span className="section-eyebrow">Your LastBite account</span><h1>Shopper profile</h1><p>Manage your account and profile photo.</p></div></div>
+    <section className="shopper-profile-card">
+      <div className="shopper-profile-photo">
+        {user?.imageUrl ? <img src={user.imageUrl} alt={`${user.name}'s profile`} /> : <span>{(user?.name || 'L').slice(0, 1).toUpperCase()}</span>}
+        <div><label className="button button--outline-dark button--small">{uploadingImage ? 'Uploading…' : 'Change photo'}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={changeProfileImage} disabled={uploadingImage} /></label>{user?.imageUrl && <button className="link-button" type="button" onClick={deleteProfileImage} disabled={uploadingImage}>Remove photo</button>}<small>JPG, PNG, WebP or AVIF · Up to 5 MB</small></div>
+      </div>
+      <dl><div><dt>Name</dt><dd>{user?.name}</dd></div><div><dt>Email</dt><dd>{user?.email}</dd></div><div><dt>Phone</dt><dd>{user?.phone || 'Not added'}</dd></div><div><dt>Location</dt><dd>{[user?.city, user?.district].filter(Boolean).join(', ') || DEFAULT_CITY}</dd></div></dl>
+    </section>
+  </>
 }
 
 function EmptyState({ title, text, action, to, onClick }) {

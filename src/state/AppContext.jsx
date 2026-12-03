@@ -23,6 +23,7 @@ function normalizeProfile(sessionUser, profile, role) {
       openingHours: profile.profile?.openingHours || {},
       pickupInstructions: profile.profile?.pickupInstructions || '',
       foodCategories: profile.profile?.foodCategories || [],
+      logoUrl: profile.profile?.logoUrl || '',
     }
   }
   return {
@@ -31,6 +32,7 @@ function normalizeProfile(sessionUser, profile, role) {
     name: profile.name,
     email: profile.email,
     phone: profile.phone,
+    imageUrl: profile.imageUrl || '',
     city: profile.city,
     district: profile.district,
     latitude: profile.latitude ?? undefined,
@@ -355,6 +357,44 @@ export function AppProvider({ children }) {
     }
   }, [])
 
+  const uploadShopImage = useCallback(async (file) => {
+    const target = await api.profiles.shopLogoUploadUrl({ contentType: file.type, sizeBytes: file.size })
+    await uploadFile(target.uploadUrl, file)
+    const profile = await api.profiles.setShopLogo({
+      key: target.key,
+      contentType: file.type,
+      sizeBytes: file.size,
+    })
+    const next = normalizeProfile({ id: user.id }, profile, 'shop')
+    setUser(next)
+    return next.logoUrl
+  }, [user])
+
+  const removeShopImage = useCallback(async () => {
+    const profile = await api.profiles.deleteShopLogo()
+    const next = normalizeProfile({ id: user.id }, profile, 'shop')
+    setUser(next)
+  }, [user])
+
+  const uploadShopperImage = useCallback(async (file) => {
+    const target = await api.profiles.shopperImageUploadUrl({ contentType: file.type, sizeBytes: file.size })
+    await uploadFile(target.uploadUrl, file)
+    const profile = await api.profiles.setShopperImage({
+      key: target.key,
+      contentType: file.type,
+      sizeBytes: file.size,
+    })
+    const next = normalizeProfile({ id: user.id }, profile, 'shopper')
+    setUser(next)
+    return next.imageUrl
+  }, [user])
+
+  const removeShopperImage = useCallback(async () => {
+    const profile = await api.profiles.deleteShopperImage()
+    const next = normalizeProfile({ id: user.id }, profile, 'shopper')
+    setUser(next)
+  }, [user])
+
   const saveShopperProfile = useCallback(async (body) => {
     const profile = await api.profiles.updateShopper(body)
     const next = normalizeProfile({ id: user.id }, profile, 'shopper')
@@ -468,6 +508,10 @@ export function AppProvider({ children }) {
     changeListingStatus,
     deleteListing,
     uploadListingImage,
+    uploadShopImage,
+    removeShopImage,
+    uploadShopperImage,
+    removeShopperImage,
     saveShopperProfile,
     saveShopProfile,
     savePreferences,
@@ -484,7 +528,8 @@ export function AppProvider({ children }) {
     googleLogin, logout, refreshData, searchListings, loadListing,
     toggleFavorite, createReservation, getReservation, cancelReservation,
     updateReservation, reportReservation, saveListing, changeListingStatus,
-    deleteListing, uploadListingImage, saveShopperProfile, saveShopProfile,
+    deleteListing, uploadListingImage, uploadShopImage, removeShopImage,
+    uploadShopperImage, removeShopperImage, saveShopperProfile, saveShopProfile,
     savePreferences, loadNotifications, markNotificationRead,
     markAllNotificationsRead,
     exportImpact,

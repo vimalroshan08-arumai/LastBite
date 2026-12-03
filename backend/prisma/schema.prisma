@@ -71,6 +71,7 @@ model User {
   displayName        String                  @db.VarChar(120)
   phone              String?                 @db.VarChar(32)
   imageUrl           String?
+  imageStorageKey    String?
   emailVerifiedAt    DateTime?
   deletedAt          DateTime?
   createdAt          DateTime                @default(now())
@@ -141,6 +142,7 @@ model Shop {
 model ShopProfile {
   shopId                   String   @id @db.Uuid
   logoUrl                  String?
+  logoStorageKey           String?
   openingHours             Json     @default("{}")
   pickupInstructions       String   @default("Ask for your LastBite reservation at the counter.")
   foodCategories           String[] @default([])

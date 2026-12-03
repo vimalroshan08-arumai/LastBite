@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { useApp } from '../state/useApp.js'
 import { DEFAULT_CITY, DEFAULT_SHOP, DEFAULT_SHOP_AREA } from '../data/mockData.js'
 import { formatINR } from '../utils/currency.js'
+import { validateImageFile } from '../utils/imageFile.js'
 
 const Area = lazy(() => import('recharts').then((module) => ({ default: module.Area })))
 const AreaChart = lazy(() => import('recharts').then((module) => ({ default: module.AreaChart })))
@@ -163,8 +164,8 @@ export function ListingFormPage() {
   function previewImage(event) {
     const file = event.target.files?.[0]
     if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)) return setError('Choose a JPG, PNG, WebP, or AVIF image.')
-    if (file.size > 5_242_880) return setError('Images must be 5 MB or smaller.')
+    const validationError = validateImageFile(file)
+    if (validationError) return setError(validationError)
     setImageFile(file)
     const reader = new FileReader()
     reader.onload = () => setImage(String(reader.result))
@@ -320,10 +321,11 @@ function ShopMetric({ label, value, note, icon }) {
 }
 
 export function ShopProfilePage() {
-  const { user, saveShopProfile, savePreferences, preferences, changePassword } = useApp()
+  const { user, saveShopProfile, savePreferences, preferences, changePassword, uploadShopImage, removeShopImage } = useApp()
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
+  const [uploadingImage, setUploadingImage] = useState(false)
   const [passwordError, setPasswordError] = useState('')
   const [shopName, setShopName] = useState(user?.name || DEFAULT_SHOP)
   const [address, setAddress] = useState(user?.address || `${DEFAULT_SHOP_AREA}, ${DEFAULT_CITY}`)
@@ -365,10 +367,34 @@ export function ShopProfilePage() {
       toast.error(error.message || 'Preference could not be saved.')
     }
   }
+  async function changeShopImage(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const validationError = validateImageFile(file)
+    if (validationError) return toast.error(validationError)
+    setUploadingImage(true)
+    try {
+      await uploadShopImage(file)
+      toast.success('Shop image updated.')
+    } catch (error) {
+      toast.error(error.message || 'Shop image could not be uploaded.')
+    } finally {
+      setUploadingImage(false)
+    }
+  }
+  async function deleteShopImage() {
+    try {
+      await removeShopImage()
+      toast.success('Shop image removed.')
+    } catch (error) {
+      toast.error(error.message || 'Shop image could not be removed.')
+    }
+  }
   return <>
     <div className="page-welcome"><div><span className="section-eyebrow">Your shop on LastBite</span><h1>Shop profile</h1><p>Help neighbors know what to expect at collection.</p></div><span className="status-tag">{user?.verificationStatus || 'PENDING'}</span></div>
     <section className="shop-profile-card">
-      <div className="shop-profile-header"><span className="shop-logo-placeholder"><Store size={25} /></span><div><h2>{shopName}</h2><span><MapPin size={13} /> {address}</span></div><span className="status-tag">{user?.verificationStatus || 'PENDING'}</span>{!editing && <button className="button button--outline-dark button--small" onClick={() => setEditing(true)}>Edit profile</button>}</div>
+      <div className="shop-profile-header"><div className="shop-logo-control"><label className="shop-logo-upload"><input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={changeShopImage} disabled={uploadingImage} />{user?.logoUrl ? <img src={user.logoUrl} alt={`${shopName} shop image`} /> : <Store size={25} />}<span>{uploadingImage ? 'Uploading…' : 'Change photo'}</span></label>{user?.logoUrl && <button className="link-button" type="button" onClick={deleteShopImage} disabled={uploadingImage}>Remove</button>}</div><div><h2>{shopName}</h2><span><MapPin size={13} /> {address}</span></div><span className="status-tag">{user?.verificationStatus || 'PENDING'}</span>{!editing && <button className="button button--outline-dark button--small" onClick={() => setEditing(true)}>Edit profile</button>}</div>
       {editing ? <form className="shop-profile-form" onSubmit={save}><label>Shop name<input value={shopName} onChange={(event) => setShopName(event.target.value)} required /></label><label>Shop address<input value={address} onChange={(event) => setAddress(event.target.value)} required /></label><label>Opening hours<input value={hours} onChange={(event) => setHours(event.target.value)} required /></label><label>Pickup instructions<textarea rows="3" value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label><div className="profile-form-actions"><button type="submit" className="button button--green">Save changes <Check size={15} /></button><button type="button" className="button button--outline-dark" onClick={() => setEditing(false)}>Cancel</button></div></form> : <div className="shop-profile-details"><div><span>Owner</span><strong>{user?.ownerName || user?.name}</strong></div><div><span>Email</span><strong>{user?.email}</strong></div><div><span>Phone</span><strong>{user?.phone || 'Not added'}</strong></div><div><span>Opening hours</span><strong>{hours}</strong></div><div className="profile-full-row"><span>Pickup instructions</span><strong>{instructions}</strong></div></div>}
       {saved && <p className="success-inline"><Check size={15} /> Profile updates saved.</p>}
     </section>

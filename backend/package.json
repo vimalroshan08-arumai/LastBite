@@ -2,6 +2,7 @@
   "name": "lastbite-backend",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@12.5.1",
   "engines": {
     "node": "22.x"
   },
@@ -20,8 +21,6 @@
     "prisma:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.883.0",
-    "@aws-sdk/s3-request-presigner": "^3.883.0",
     "@nestjs/common": "^11.1.6",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.1.6",
@@ -30,6 +29,7 @@
     "@nestjs/swagger": "^11.2.0",
     "@nestjs/throttler": "^6.4.0",
     "@prisma/client": "^6.16.2",
+    "@supabase/supabase-js": "2.120.0",
     "bcryptjs": "^3.0.2",
     "bullmq": "^5.58.5",
     "class-transformer": "^0.5.1",

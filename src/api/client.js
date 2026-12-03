@@ -171,8 +171,14 @@ export const api = {
   profiles: {
     shopper: () => apiRequest('/shoppers/me'),
     updateShopper: (body) => apiRequest('/shoppers/me', { method: 'PATCH', body }),
+    shopperImageUploadUrl: (body) => apiRequest('/shoppers/me/image-upload-url', { method: 'POST', body }),
+    setShopperImage: (body) => apiRequest('/shoppers/me/image', { method: 'PATCH', body }),
+    deleteShopperImage: () => apiRequest('/shoppers/me/image', { method: 'DELETE' }),
     shop: () => apiRequest('/shops/me'),
     updateShop: (body) => apiRequest('/shops/me', { method: 'PATCH', body }),
+    shopLogoUploadUrl: (body) => apiRequest('/shops/me/logo-upload-url', { method: 'POST', body }),
+    setShopLogo: (body) => apiRequest('/shops/me/logo', { method: 'PATCH', body }),
+    deleteShopLogo: () => apiRequest('/shops/me/logo', { method: 'DELETE' }),
   },
   impact: {
     summary: () => apiRequest('/impact/summary'),

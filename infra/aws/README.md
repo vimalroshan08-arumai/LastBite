@@ -1,4 +1,10 @@
-# AWS deployment reference
+# Legacy AWS deployment reference
+
+The current backend uses Supabase Storage, not this Terraform module's
+S3-compatible media bucket. The bucket resources are intentionally retained in
+this legacy reference to avoid accidental removal of any existing bucket data.
+Do not use this module for a new LastBite deployment until the AWS task
+definition and its secrets are updated for Supabase Storage.
 
 This Terraform starter creates the API's ECR repository, encrypted private media bucket, CloudWatch log group, least-privilege ECS task/execution roles, Fargate task definition, and ECS service registration. It intentionally does not create an AWS account, VPC, ALB/TLS certificate, RDS PostgreSQL, ElastiCache Redis, CloudFront distribution, DNS, Secrets Manager values, or a deploy pipeline.
 

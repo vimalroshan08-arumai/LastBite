@@ -144,7 +144,7 @@ export class ListingsService {
       throw new ForbiddenException('Your shop must be verified before publishing listings.');
     }
     const values = this.validateInput(dto, status);
-    await this.validateImages(user.id, dto.images);
+    await this.validateImages(user.id, shop.id, dto.images);
     const { category: categoryName, ...listingValues } = values;
     const category = await this.prisma.listingCategory.upsert({
       where: { name: categoryName },
@@ -195,7 +195,7 @@ export class ListingsService {
       throw new ForbiddenException('Your shop must be verified before publishing listings.');
     }
     const values = this.validateInput(dto, status, existing);
-    await this.validateImages(user.id, dto.images);
+    await this.validateImages(user.id, shop.id, dto.images);
     const { category: categoryName, ...listingValues } = values;
     const category = await this.prisma.listingCategory.upsert({
       where: { name: categoryName },
@@ -310,7 +310,8 @@ export class ListingsService {
   }
 
   async createUploadUrl(user: AuthenticatedUser, contentType: string, sizeBytes: number) {
-    return this.storage.createUploadUrl(user.id, contentType, sizeBytes);
+    const shop = await this.getOwnedShop(user.id);
+    return this.storage.createUploadUrl('listings', shop.id, contentType, sizeBytes);
   }
 
   async report(user: AuthenticatedUser, id: string, dto: ListingReportDto) {
@@ -488,7 +489,7 @@ export class ListingsService {
       if (pickupEndAt > expiresAt) throw new BadRequestException('Pickup cannot end after expiry.');
     }
     for (const image of dto.images ?? []) {
-      if (!image.key.startsWith('listing-images/') || !image.key.includes('/')) {
+      if (!image.key.startsWith('listings/') || image.key.split('/').length !== 3) {
         throw new BadRequestException('Uploaded image key is invalid.');
       }
       if (!imageTypes.has(image.contentType)) throw new BadRequestException('Unsupported image type.');
@@ -543,10 +544,11 @@ export class ListingsService {
 
   private async validateImages(
     userId: string,
+    shopId: string,
     images: CreateListingDto['images'],
   ) {
     for (const image of images ?? []) {
-      await this.storage.validateUploadedObject(userId, image.key, image.contentType, image.sizeBytes);
+      await this.storage.validateUploadedObject('listings', shopId, image.key, image.contentType, image.sizeBytes);
     }
   }
 }

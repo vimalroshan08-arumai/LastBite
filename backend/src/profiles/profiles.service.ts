@@ -2,11 +2,20 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '../shared/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
-import { UpdateShopProfileDto, UpdateShopperProfileDto } from './profiles.dto';
+import { StorageService } from '../storage/storage.service';
+import {
+  ImageUploadDto,
+  SaveProfileImageDto,
+  UpdateShopProfileDto,
+  UpdateShopperProfileDto,
+} from './profiles.dto';
 
 @Injectable()
 export class ProfilesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   async getShopper(user: AuthenticatedUser) {
     const record = await this.prisma.user.findUnique({
@@ -19,6 +28,7 @@ export class ProfilesService {
       name: record.displayName,
       email: record.email,
       phone: record.phone,
+      imageUrl: record.imageUrl,
       role: record.role,
       ...record.shopperProfile,
     };
@@ -62,7 +72,7 @@ export class ProfilesService {
   async getShop(user: AuthenticatedUser) {
     const shop = await this.prisma.shop.findUnique({
       where: { userId: user.id },
-      include: { profile: true, user: { select: { email: true, displayName: true } } },
+      include: { profile: true, user: { select: { email: true, displayName: true, imageUrl: true } } },
     });
     if (!shop) throw new NotFoundException('Shop profile was not found.');
     return shop;
@@ -114,6 +124,88 @@ export class ProfilesService {
         },
       });
     });
+    return this.getShop(user);
+  }
+
+  async createShopperImageUploadUrl(user: AuthenticatedUser, dto: ImageUploadDto) {
+    return this.storage.createUploadUrl('profiles', user.id, dto.contentType, dto.sizeBytes);
+  }
+
+  async setShopperImage(user: AuthenticatedUser, dto: SaveProfileImageDto) {
+    await this.storage.validateUploadedObject('profiles', user.id, dto.key, dto.contentType, dto.sizeBytes);
+    const previous = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { imageStorageKey: true },
+    });
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: { imageUrl: this.storage.publicUrl(dto.key), imageStorageKey: dto.key },
+      select: { imageStorageKey: true },
+    });
+    if (previous?.imageStorageKey && previous.imageStorageKey !== updated.imageStorageKey) {
+      await this.storage.deleteObject(previous.imageStorageKey);
+    }
+    return this.getShopper(user);
+  }
+
+  async deleteShopperImage(user: AuthenticatedUser) {
+    const previous = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { imageStorageKey: true },
+    });
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { imageUrl: null, imageStorageKey: null },
+    });
+    if (previous?.imageStorageKey) await this.storage.deleteObject(previous.imageStorageKey);
+    return this.getShopper(user);
+  }
+
+  async createShopLogoUploadUrl(user: AuthenticatedUser, dto: ImageUploadDto) {
+    const shop = await this.prisma.shop.findUnique({
+      where: { userId: user.id },
+      select: { id: true },
+    });
+    if (!shop) throw new NotFoundException('Shop profile was not found.');
+    return this.storage.createUploadUrl('shops', shop.id, dto.contentType, dto.sizeBytes);
+  }
+
+  async setShopLogo(user: AuthenticatedUser, dto: SaveProfileImageDto) {
+    const shop = await this.prisma.shop.findUnique({
+      where: { userId: user.id },
+      include: { profile: { select: { logoStorageKey: true } } },
+    });
+    if (!shop) throw new NotFoundException('Shop profile was not found.');
+    await this.storage.validateUploadedObject('shops', shop.id, dto.key, dto.contentType, dto.sizeBytes);
+    await this.prisma.shopProfile.upsert({
+      where: { shopId: shop.id },
+      create: {
+        shopId: shop.id,
+        logoUrl: this.storage.publicUrl(dto.key),
+        logoStorageKey: dto.key,
+      },
+      update: {
+        logoUrl: this.storage.publicUrl(dto.key),
+        logoStorageKey: dto.key,
+      },
+    });
+    const previousKey = shop.profile?.logoStorageKey;
+    if (previousKey && previousKey !== dto.key) await this.storage.deleteObject(previousKey);
+    return this.getShop(user);
+  }
+
+  async deleteShopLogo(user: AuthenticatedUser) {
+    const shop = await this.prisma.shop.findUnique({
+      where: { userId: user.id },
+      include: { profile: { select: { logoStorageKey: true } } },
+    });
+    if (!shop) throw new NotFoundException('Shop profile was not found.');
+    await this.prisma.shopProfile.upsert({
+      where: { shopId: shop.id },
+      create: { shopId: shop.id, logoUrl: null, logoStorageKey: null },
+      update: { logoUrl: null, logoStorageKey: null },
+    });
+    if (shop.profile?.logoStorageKey) await this.storage.deleteObject(shop.profile.logoStorageKey);
     return this.getShop(user);
   }
 }

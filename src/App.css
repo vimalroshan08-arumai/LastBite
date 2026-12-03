@@ -818,6 +818,19 @@
 .shop-profile-card { padding: 19px; border: 1px solid #e4e8df; border-radius: 6px; background: var(--white); }
 .shop-profile-header { display: flex; align-items: center; gap: 13px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .shop-logo-placeholder { width: 54px; height: 54px; display: grid; place-items: center; border-radius: 7px; color: var(--forest); background: #e8f0e2; }
+.shop-logo-control { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.shop-logo-upload { width: 72px; min-height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; overflow: hidden; border-radius: 7px; color: var(--forest); background: #e8f0e2; cursor: pointer; font-size: 9px; font-weight: 700; }
+.shop-logo-upload input, .shopper-profile-photo input { display: none; }
+.shop-logo-upload img { width: 100%; height: 52px; object-fit: cover; }
+.shopper-profile-card { max-width: 680px; padding: 22px; border: 1px solid var(--line); border-radius: 9px; background: var(--white); }
+.shopper-profile-photo { display: flex; align-items: center; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.shopper-profile-photo > img, .shopper-profile-photo > span { width: 68px; height: 68px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; object-fit: cover; color: var(--forest); background: var(--lime); font-size: 24px; font-weight: 700; }
+.shopper-profile-photo > div { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.shopper-profile-photo small { width: 100%; color: var(--muted); font-size: 11px; }
+.shopper-profile-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 20px 0 0; }
+.shopper-profile-card dl div { min-width: 0; }
+.shopper-profile-card dt { color: var(--muted); font-size: 11px; }
+.shopper-profile-card dd { margin: 5px 0 0; color: var(--ink); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .shop-profile-header > div { display: flex; flex: 1; flex-direction: column; gap: 5px; }
 .shop-profile-header h2 { margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; }
 .shop-profile-header > div span { display: flex; align-items: center; gap: 5px; color: #737a70; font-size: 10px; }

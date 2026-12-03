@@ -50,6 +50,8 @@ List responses contain `items` and `pagination` (`page`, `limit`, `total`, `tota
 | `POST`, `PATCH`, `DELETE` | `/api/v1/listings[/:id]`                                | Shop owner           | Create, edit, or archive listing                        |
 | `PATCH`                   | `/api/v1/listings/:id/status`                           | Shop owner           | Set permitted listing state                             |
 | `POST`                    | `/api/v1/listings/upload-url`                           | Shop owner           | Create a short-lived signed image upload URL            |
+| `POST`                    | `/api/v1/shops/me/logo-upload-url`                      | Shop owner           | Create a signed shop-image upload URL                   |
+| `PATCH`, `DELETE`         | `/api/v1/shops/me/logo`                                 | Shop owner           | Save or remove the shop logo                            |
 | `GET`, `POST`, `DELETE`   | `/api/v1/favorites[/:listingId]`                        | Shopper              | List and manage favorites                               |
 | `POST`                    | `/api/v1/reservations`                                  | Shopper              | Reserve listing quantity for a pickup slot              |
 | `GET`                     | `/api/v1/reservations`                                  | Shopper              | List own reservations                                   |
@@ -58,6 +60,8 @@ List responses contain `items` and `pagination` (`page`, `limit`, `total`, `tota
 | `POST`                    | `/api/v1/reservations/:publicId/{ready,collect,cancel}` | Owner, role-specific | Update pickup lifecycle                                 |
 | `POST`                    | `/api/v1/reservations/:publicId/issues`                 | Shopper              | Report an order issue                                   |
 | `GET`, `PATCH`            | `/api/v1/shoppers/me`                                   | Shopper              | Read/update shopper profile and preferences             |
+| `POST`                    | `/api/v1/shoppers/me/image-upload-url`                  | Shopper              | Create a signed profile-image upload URL                |
+| `PATCH`, `DELETE`         | `/api/v1/shoppers/me/image`                             | Shopper              | Save or remove the profile image                        |
 | `GET`, `PATCH`            | `/api/v1/shops/me`                                      | Shop owner           | Read/update shop profile                                |
 | `GET`                     | `/api/v1/impact/{summary,monthly,recent,categories}`    | Authenticated        | Impact estimates and activity                           |
 | `GET`, `PATCH`, `POST`    | `/api/v1/notifications...`                              | Authenticated        | Read notifications and update read state                |
@@ -65,6 +69,11 @@ List responses contain `items` and `pagination` (`page`, `limit`, `total`, `tota
 | `GET`, `POST`, `DELETE`   | `/api/v1/assistant/conversations...`                     | Authenticated        | Create, list, read, and delete own chat history          |
 | `POST`                    | `/api/v1/assistant/actions/:id/confirm`                  | Authenticated/owner  | Confirm a prepared reservation, issue report, or listing change |
 | `POST`                    | `/api/v1/internal/jobs/run`                             | `JOBS_CRON_SECRET`   | Trigger expiry/reminder jobs when worker is disabled    |
+
+Image uploads accept JPEG, PNG, WebP, or AVIF files up to 5 MB. The upload-URL
+response includes a short-lived URL for a direct `PUT`; send the matching image
+metadata to the `PATCH` endpoint to persist its public URL and storage key.
+Deleting a shop or shopper image removes its stored object as well.
 
 ## Search parameters
 

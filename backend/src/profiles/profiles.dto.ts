@@ -1,6 +1,7 @@
 import {
   IsArray,
   IsInt,
+  IsIn,
   IsNumber,
   IsObject,
   IsOptional,
@@ -124,4 +125,20 @@ export class UpdateShopProfileDto {
   @IsOptional()
   @IsObject()
   notificationPreferences?: Record<string, boolean>;
+}
+
+export class ImageUploadDto {
+  @IsIn(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
+  contentType!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(5_242_880)
+  sizeBytes!: number;
+}
+
+export class SaveProfileImageDto extends ImageUploadDto {
+  @IsString()
+  @MaxLength(300)
+  key!: string;
 }

@@ -38,16 +38,19 @@ jobs:
       DIRECT_URL: postgresql://lastbite:lastbite@localhost:5432/lastbite
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npx prisma validate
-      - run: npm test -- --runInBand
-      - run: npm run build
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma generate
+      - run: pnpm exec prisma validate
+      - run: pnpm test
+      - run: pnpm run build
 
   containers:
     runs-on: ubuntu-latest

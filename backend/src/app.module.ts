@@ -25,15 +25,41 @@ function validateEnvironment(config: Record<string, unknown>) {
     'JWT_ACCESS_SECRET',
     'JWT_REFRESH_SECRET',
     'COLLECTION_CODE_KEY',
-    'STORAGE_BUCKET',
+    'SUPABASE_URL',
+    'SUPABASE_STORAGE_BUCKET',
+    'STORAGE_PUBLIC_URL',
   ];
   for (const key of required) {
     if (typeof config[key] !== 'string' || !config[key]) {
       throw new Error(`Missing required environment variable: ${key}`);
     }
   }
-  if (!config.STORAGE_PUBLIC_URL && !config.STORAGE_PUBLIC_ENDPOINT) {
-    throw new Error('Missing required environment variable: STORAGE_PUBLIC_URL.');
+  if (!config.SUPABASE_SECRET_KEY && !config.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error('Missing required environment variable: SUPABASE_SECRET_KEY.');
+  }
+  let supabaseUrl: URL;
+  let storagePublicUrl: URL;
+  try {
+    supabaseUrl = new URL(String(config.SUPABASE_URL));
+    storagePublicUrl = new URL(String(config.STORAGE_PUBLIC_URL));
+  } catch {
+    throw new Error('SUPABASE_URL and STORAGE_PUBLIC_URL must be valid URLs.');
+  }
+  const bucket = String(config.SUPABASE_STORAGE_BUCKET);
+  const expectedPublicPath = `/storage/v1/object/public/${bucket}`;
+  if (
+    !['http:', 'https:'].includes(supabaseUrl.protocol)
+    || supabaseUrl.pathname !== '/'
+    || storagePublicUrl.origin !== supabaseUrl.origin
+    || storagePublicUrl.pathname.replace(/\/$/, '') !== expectedPublicPath
+  ) {
+    throw new Error('STORAGE_PUBLIC_URL must point to the public path of SUPABASE_STORAGE_BUCKET on SUPABASE_URL.');
+  }
+  if (
+    config.MAX_UPLOAD_BYTES !== undefined
+    && (!Number.isInteger(Number(config.MAX_UPLOAD_BYTES)) || Number(config.MAX_UPLOAD_BYTES) < 1)
+  ) {
+    throw new Error('MAX_UPLOAD_BYTES must be a positive integer.');
   }
   if (config.NODE_ENV === 'production') {
     for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'COLLECTION_CODE_KEY']) {
@@ -63,8 +89,8 @@ function validateEnvironment(config: Record<string, unknown>) {
     ) {
       throw new Error('FRONTEND_URL and every production CORS_ORIGIN must use HTTPS.');
     }
-    if (!config.STORAGE_ENDPOINT || !config.STORAGE_ACCESS_KEY || !config.STORAGE_SECRET_KEY) {
-      throw new Error('STORAGE_ENDPOINT and R2 access credentials are required in production.');
+    if (supabaseUrl.protocol !== 'https:' || storagePublicUrl.protocol !== 'https:') {
+      throw new Error('SUPABASE_URL and STORAGE_PUBLIC_URL must use HTTPS in production.');
     }
     if (config.COOKIE_SAME_SITE && !['none', 'lax', 'strict'].includes(String(config.COOKIE_SAME_SITE).toLowerCase())) {
       throw new Error('COOKIE_SAME_SITE must be none, lax, or strict.');

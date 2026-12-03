@@ -2,18 +2,18 @@
 
 ## Local troubleshooting
 
-- `docker compose ps`: confirm PostgreSQL, Redis, MinIO, API, and web are healthy.
+- `docker compose ps`: confirm the API and web containers are healthy.
 - `http://localhost:3000/health`: confirms the API process is responding.
 - `http://localhost:3000/ready`: confirms database, queue, and media dependencies.
 - API logs include a request ID, method, path, status, and duration. Use the `X-Request-Id` response header when reporting an error.
 - If Prisma reports a schema mismatch, apply the checked-in migrations; do not use `prisma db push` against shared or production databases.
-- For a broken local demo, preserve data unless it is disposable. `docker compose down --volumes` permanently deletes the local named volumes.
+- Compose uses the services in `backend/.env`; it does not provision local databases or seed demo records.
 
 ## Before production
 
-- Use separate AWS accounts/environments and managed Postgres, Redis, object storage, and container registry.
-- Configure unique 32+ character `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `COLLECTION_CODE_KEY` in Secrets Manager. Keep JWT secrets different. Use an ECS task role for S3 instead of static AWS keys.
-- Set `NODE_ENV=production`, `CORS_ORIGIN` to exact trusted HTTPS origins, `STORAGE_PUBLIC_ENDPOINT` to the controlled CDN origin, and `STORAGE_UPLOAD_ENDPOINT` only when browser uploads require a distinct public S3 endpoint.
+- Use separate environments and managed Supabase PostgreSQL/Storage, Upstash Redis, and container registry.
+- Configure unique 32+ character `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `COLLECTION_CODE_KEY` in a secret manager. Keep JWT secrets different. Keep `SUPABASE_SECRET_KEY` backend-only.
+- Set `NODE_ENV=production`, `CORS_ORIGIN` to exact trusted HTTPS origins, and `STORAGE_PUBLIC_URL` to the public URL for the configured Supabase bucket.
 - Use TLS for the ALB and database/Redis connections where supported; keep Postgres, Redis, and tasks in private subnets.
 - Set up a real email provider for password reset and email verification, Google OAuth token verification if enabled, notification delivery, and a staffed shop-verification workflow.
 - Review privacy notice, terms, food handling/collection policies, retention, support contact, and incident ownership with the appropriate stakeholders.
@@ -34,10 +34,9 @@ variable. Local development leaves it unset and Vite proxies `/api` to port 3000
 The NestJS backend is not suitable for ordinary Vercel Functions: `JobsService`
 starts a persistent BullMQ worker and schedules repeat jobs during application
 startup, and the API also maintains Redis and PostgreSQL connections. Run the
-backend and worker on a persistent container service (the included AWS ECS
-Fargate reference is one option), with PostgreSQL, Redis, and S3-compatible
-storage provisioned separately. Apply Prisma migrations as a controlled release
-step, not during the frontend build.
+backend and worker on a persistent container service, with Supabase PostgreSQL,
+Supabase Storage, and Upstash Redis. Apply Prisma migrations as a controlled
+release step, not during the frontend build.
 
 For browser refresh-token cookies, use HTTPS frontend and API hostnames under the
 same registrable domain (for example `app.example.com` and `api.example.com`).
@@ -50,17 +49,16 @@ Production.
 
 Required private backend variables are `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`,
 `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COLLECTION_CODE_KEY`,
-`STORAGE_BUCKET`, and `STORAGE_PUBLIC_URL`. `CORS_ORIGIN` must be set for
-deployed frontend origins. Configure `STORAGE_ENDPOINT` when storage is not
-AWS S3, and configure `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY` together
-when the backend does not use a cloud task role. See `backend/.env.example` for
-the complete local runtime options. `DIRECT_URL` is the Prisma migration
-connection, while the runtime uses `DATABASE_URL`.
+`SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`, and
+`STORAGE_PUBLIC_URL`. `SUPABASE_SERVICE_ROLE_KEY` remains a supported legacy
+alias. `CORS_ORIGIN` must be set for deployed frontend origins. See
+`backend/.env.example` for the complete local runtime options. `DIRECT_URL` is
+the Prisma migration connection, while the runtime uses `DATABASE_URL`.
 
 No Vercel project, API service, hosted database, Redis, bucket, domain, or
 production credentials are provisioned by this repository. A successful Vercel
 frontend build alone does not verify backend readiness or authentication.
-For the Vercel Hobby + Render Free + Supabase + Upstash + R2 demonstration
+For the Vercel Hobby + Render Free + Supabase + Upstash demonstration
 topology, see [the free-tier deployment guide](./free-tier-deployment.md).
 
 ## Database backup and restore
