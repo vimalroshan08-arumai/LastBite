@@ -12,6 +12,7 @@ import { Throttle } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
+import { DemoAuthGuard } from './demo-auth.guard';
 import {
   ChangePasswordDto,
   ForgotPasswordDto,
@@ -60,6 +61,26 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     return this.auth.login(dto, request, response);
+  }
+
+  @Post('demo/shopper')
+  @UseGuards(DemoAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  demoShopper(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.auth.demoLogin('shopper', request, response);
+  }
+
+  @Post('demo/shop')
+  @UseGuards(DemoAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  demoShop(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.auth.demoLogin('shop', request, response);
   }
 
   @Post('refresh')

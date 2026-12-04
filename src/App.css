@@ -139,6 +139,11 @@
 .button--google:hover { background: #f8f8f4; }
 .google-g { color: #4285f4; font-weight: 800; font-size: 17px; }
 .google-oauth-button { width: 100%; min-height: 44px; margin-top: 11px; display: flex; justify-content: center; overflow: hidden; }
+.local-demo-auth { display: grid; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.local-demo-label { margin: 0; color: var(--forest); font-size: 12px; font-weight: 700; }
+.local-demo-caption { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.local-demo-actions { display: grid; gap: 8px; }
+.local-demo-actions .button--google { margin-top: 0; }
 .auth-switch { margin-top: 19px; color: var(--muted); text-align: center; font-size: 12px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .register-form { gap: 17px; }

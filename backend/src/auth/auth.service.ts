@@ -119,6 +119,77 @@ export class AuthService {
     return this.startSession(user, response, dto.remember);
   }
 
+  async demoLogin(accountType: 'shopper' | 'shop', request: Request, response: Response) {
+    const isShop = accountType === 'shop';
+    const email = isShop ? 'demo.shop@localhost.test' : 'demo.shopper@localhost.test';
+    const displayName = isShop ? 'Demo Shop' : 'Demo Shopper';
+    const role = isShop ? UserRole.SHOP_OWNER : UserRole.SHOPPER;
+    const passwordHash = await bcrypt.hash(randomBytes(32).toString('base64url'), 12);
+    const user = await this.prisma.user.upsert({
+      where: { email },
+      create: {
+        email,
+        passwordHash,
+        role,
+        displayName,
+      },
+      update: {},
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        displayName: true,
+        phone: true,
+        status: true,
+        deletedAt: true,
+      },
+    });
+
+    if (
+      user.role !== role
+      || user.displayName !== displayName
+      || user.status !== AccountStatus.ACTIVE
+      || user.deletedAt
+    ) {
+      throw new ConflictException('The reserved local demo account is unavailable.');
+    }
+
+    if (isShop) {
+      const shop = await this.prisma.shop.upsert({
+        where: { userId: user.id },
+        create: {
+          userId: user.id,
+          name: 'Demo Shop',
+          ownerName: 'Demo Shop',
+          phone: '0000000000',
+          address: 'Local development demo account',
+          city: 'Coimbatore',
+          district: 'Coimbatore',
+          category: 'Grocery',
+        },
+        update: {},
+        select: { id: true, name: true, ownerName: true, deletedAt: true },
+      });
+      if (shop.name !== 'Demo Shop' || shop.ownerName !== 'Demo Shop' || shop.deletedAt) {
+        throw new ConflictException('The reserved local demo shop is unavailable.');
+      }
+      await this.prisma.shopProfile.upsert({
+        where: { shopId: shop.id },
+        create: { shopId: shop.id, foodCategories: ['Grocery'] },
+        update: {},
+      });
+    } else {
+      await this.prisma.shopperProfile.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, city: 'Coimbatore', district: 'Coimbatore' },
+        update: {},
+      });
+    }
+
+    await this.audit(user.id, 'auth.demo_login', 'User', user.id, request);
+    return this.startSession(user, response, true);
+  }
+
   async refresh(request: Request, response: Response) {
     const rawToken = getCookie(request, REFRESH_COOKIE);
     if (!rawToken) throw new UnauthorizedException('A refresh session is required.');

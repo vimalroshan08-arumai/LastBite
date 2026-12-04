@@ -244,6 +244,13 @@ export function AppProvider({ children }) {
     return authenticate(result)
   }, [authenticate])
 
+  const localDemoLogin = useCallback(async (role) => {
+    const result = role === 'shop'
+      ? await api.auth.demoShop()
+      : await api.auth.demoShopper()
+    return authenticate(result)
+  }, [authenticate])
+
   const logout = useCallback(async () => {
     let failure
     try {
@@ -494,6 +501,7 @@ export function AppProvider({ children }) {
     login,
     register,
     googleLogin,
+    localDemoLogin,
     logout,
     refreshData,
     searchListings,
@@ -525,7 +533,7 @@ export function AppProvider({ children }) {
   }), [
     user, listings, orders, favorites, preferences, impact, monthlyImpact, recentImpact,
     notifications, unreadNotifications, ready, apiError, login, register,
-    googleLogin, logout, refreshData, searchListings, loadListing,
+    googleLogin, localDemoLogin, logout, refreshData, searchListings, loadListing,
     toggleFavorite, createReservation, getReservation, cancelReservation,
     updateReservation, reportReservation, saveListing, changeListingStatus,
     deleteListing, uploadListingImage, uploadShopImage, removeShopImage,

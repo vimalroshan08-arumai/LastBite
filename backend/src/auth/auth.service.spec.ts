@@ -217,3 +217,112 @@ describe('AuthService registration and login', () => {
     }
   });
 });
+
+describe('AuthService local demo login', () => {
+  const request = { headers: {}, ip: '127.0.0.1' } as unknown as Request;
+
+  it('creates or reuses the reserved shopper and starts a normal refresh session', async () => {
+    const user = {
+      id: 'demo-shopper-id',
+      email: 'demo.shopper@localhost.test',
+      role: UserRole.SHOPPER,
+      displayName: 'Demo Shopper',
+      phone: null,
+      status: AccountStatus.ACTIVE,
+      deletedAt: null,
+    };
+    const prisma = {
+      user: { upsert: jest.fn().mockResolvedValue(user) },
+      shopperProfile: { upsert: jest.fn().mockResolvedValue({}) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      refreshToken: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service, close } = await createAuthService(prisma);
+    const response = { cookie: jest.fn() } as unknown as Response;
+
+    try {
+      const result = await service.demoLogin('shopper', request, response);
+      const userUpsert = prisma.user.upsert.mock.calls[0][0];
+
+      expect(userUpsert.where).toEqual({ email: 'demo.shopper@localhost.test' });
+      expect(userUpsert.create).toMatchObject({
+        role: UserRole.SHOPPER,
+        displayName: 'Demo Shopper',
+      });
+      expect(userUpsert.update).toEqual({});
+      expect(prisma.shopperProfile.upsert).toHaveBeenCalledWith({
+        where: { userId: user.id },
+        create: { userId: user.id, city: 'Coimbatore', district: 'Coimbatore' },
+        update: {},
+      });
+      expect(result.user).toMatchObject({ id: user.id, role: UserRole.SHOPPER });
+      expect(response.cookie).toHaveBeenCalledWith('lastbite_refresh', expect.any(String), expect.objectContaining({ httpOnly: true }));
+    } finally {
+      await close();
+    }
+  });
+
+  it('creates the shop profile for the reserved owner account', async () => {
+    const user = {
+      id: 'demo-shop-id',
+      email: 'demo.shop@localhost.test',
+      role: UserRole.SHOP_OWNER,
+      displayName: 'Demo Shop',
+      phone: null,
+      status: AccountStatus.ACTIVE,
+      deletedAt: null,
+    };
+    const prisma = {
+      user: { upsert: jest.fn().mockResolvedValue(user) },
+      shop: { upsert: jest.fn().mockResolvedValue({
+        id: 'demo-shop-profile-id',
+        name: 'Demo Shop',
+        ownerName: 'Demo Shop',
+        deletedAt: null,
+      }) },
+      shopProfile: { upsert: jest.fn().mockResolvedValue({}) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      refreshToken: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service, close } = await createAuthService(prisma);
+    const response = { cookie: jest.fn() } as unknown as Response;
+
+    try {
+      const result = await service.demoLogin('shop', request, response);
+      expect(prisma.shopProfile.upsert).toHaveBeenCalledWith({
+        where: { shopId: 'demo-shop-profile-id' },
+        create: { shopId: 'demo-shop-profile-id', foodCategories: ['Grocery'] },
+        update: {},
+      });
+      expect(result.user).toMatchObject({ id: user.id, role: UserRole.SHOP_OWNER });
+    } finally {
+      await close();
+    }
+  });
+
+  it('does not issue a session if a reserved demo email belongs to another account', async () => {
+    const prisma = {
+      user: { upsert: jest.fn().mockResolvedValue({
+        id: 'conflicting-id',
+        email: 'demo.shopper@localhost.test',
+        role: UserRole.SHOP_OWNER,
+        displayName: 'Someone Else',
+        phone: null,
+        status: AccountStatus.ACTIVE,
+        deletedAt: null,
+      }) },
+      refreshToken: { create: jest.fn() },
+    };
+    const { service, close } = await createAuthService(prisma);
+    const response = { cookie: jest.fn() } as unknown as Response;
+
+    try {
+      await expect(service.demoLogin('shopper', request, response))
+        .rejects.toThrow('The reserved local demo account is unavailable.');
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+      expect(response.cookie).not.toHaveBeenCalled();
+    } finally {
+      await close();
+    }
+  });
+});

@@ -139,6 +139,8 @@ export const api = {
     resetPassword: (body) => apiRequest('/auth/password/reset', { method: 'POST', body }),
     changePassword: (body) => apiRequest('/auth/password/change', { method: 'POST', body }),
     google: (credential) => apiRequest('/auth/oauth/google', { method: 'POST', body: { credential } }),
+    demoShopper: () => apiRequest('/auth/demo/shopper', { method: 'POST' }),
+    demoShop: () => apiRequest('/auth/demo/shop', { method: 'POST' }),
   },
   listings: {
     list: (params) => apiRequest(`/listings${queryString(params)}`),
