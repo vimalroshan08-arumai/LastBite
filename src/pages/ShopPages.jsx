@@ -6,6 +6,7 @@ import { useApp } from '../state/useApp.js'
 import { DEFAULT_CITY, DEFAULT_SHOP, DEFAULT_SHOP_AREA } from '../data/mockData.js'
 import { formatINR } from '../utils/currency.js'
 import { validateImageFile } from '../utils/imageFile.js'
+import { PwaInstallSettings } from '../pwa/PwaInstall.jsx'
 
 const Area = lazy(() => import('recharts').then((module) => ({ default: module.Area })))
 const AreaChart = lazy(() => import('recharts').then((module) => ({ default: module.AreaChart })))
@@ -409,6 +410,7 @@ export function ShopProfilePage() {
         <div className="profile-setting-link"><span>Food categories<small>{user?.foodCategories?.join(' · ') || 'Set by your shop profile'}</small></span></div>
         <a className="profile-setting-link" href="tel:+919487620467"><span>Help and support<small>Call +91 9487620467</small></span><ArrowRight size={15} /></a>
       </section>
+      <PwaInstallSettings />
     </div>
   </>
 }

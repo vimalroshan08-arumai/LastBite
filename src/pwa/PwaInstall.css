@@ -1,0 +1,83 @@
+.pwa-install-banner {
+  position: fixed;
+  z-index: 120;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(88px, calc(72px + env(safe-area-inset-bottom)));
+  left: max(16px, env(safe-area-inset-left));
+  width: min(720px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto 40px;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--white);
+  box-shadow: var(--shadow);
+}
+
+.pwa-install-banner-icon,
+.pwa-settings-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  color: var(--forest);
+  background: var(--mint);
+}
+
+.pwa-install-banner-copy { min-width: 0; }
+.pwa-install-banner-copy strong { display: block; font-size: 14px; }
+.pwa-install-banner-copy p,
+.pwa-settings-heading p,
+.pwa-install-status {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pwa-install-banner .button,
+.pwa-settings-panel .button { min-height: 44px; white-space: nowrap; }
+:root[data-theme='dark'] .pwa-install-banner .button--green,
+:root[data-theme='dark'] .pwa-settings-panel .button--green { color: #101a14; }
+.pwa-install-dismiss {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  background: transparent;
+}
+.pwa-install-dismiss:hover { color: var(--ink); background: var(--cream); }
+.pwa-install-error { margin: 7px 0 0; color: #a23a2c; font-size: 12px; line-height: 1.45; }
+:root[data-theme='dark'] .pwa-install-error { color: #ffb4a8; }
+.pwa-settings-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.pwa-settings-heading { display: flex; align-items: center; gap: 12px; }
+.pwa-settings-heading h2 { margin: 0; }
+.shop-profile-settings .pwa-settings-heading h2 { margin: 0; }
+.shopper-profile-settings { max-width: 680px; margin-top: 14px; }
+.pwa-install-status { display: flex; align-items: flex-start; gap: 8px; }
+.pwa-install-status svg { flex: 0 0 auto; margin-top: 1px; color: var(--leaf); }
+
+@media (max-width: 600px) {
+  .pwa-install-banner {
+    grid-template-columns: 36px minmax(0, 1fr) 44px;
+    gap: 10px;
+    padding: 12px;
+  }
+  .pwa-install-banner-icon { width: 36px; height: 36px; }
+  .pwa-install-banner .button { grid-column: 2; justify-self: start; }
+  .pwa-install-dismiss { grid-column: 3; grid-row: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pwa-install-banner *,
+  .pwa-settings-panel * { scroll-behavior: auto; }
+}

@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "LastBite - Good food, one more chance",
+  "short_name": "LastBite",
+  "description": "Find discounted surplus food from local shops, reserve a pickup, and give good food another chance.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#184A37",
+  "background_color": "#FBFAF6",
+  "icons": [
+    {
+      "src": "/icons/lastbite-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/lastbite-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

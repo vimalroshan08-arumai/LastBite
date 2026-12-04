@@ -7,6 +7,7 @@ import { useApp } from '../state/useApp.js'
 import { CATEGORIES, DEFAULT_CITY, DEFAULT_DISTRICT, DEFAULT_RADIUS_KM } from '../data/mockData.js'
 import { formatINR } from '../utils/currency.js'
 import { validateImageFile } from '../utils/imageFile.js'
+import { PwaInstallSettings } from '../pwa/PwaInstall.jsx'
 
 const Area = lazy(() => import('recharts').then((module) => ({ default: module.Area })))
 const AreaChart = lazy(() => import('recharts').then((module) => ({ default: module.AreaChart })))
@@ -360,6 +361,7 @@ export function ShopperProfilePage() {
       </div>
       <dl><div><dt>Name</dt><dd>{user?.name}</dd></div><div><dt>Email</dt><dd>{user?.email}</dd></div><div><dt>Phone</dt><dd>{user?.phone || 'Not added'}</dd></div><div><dt>Location</dt><dd>{[user?.city, user?.district].filter(Boolean).join(', ') || DEFAULT_CITY}</dd></div></dl>
     </section>
+    <div className="shopper-profile-settings"><PwaInstallSettings /></div>
   </>
 }
 

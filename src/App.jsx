@@ -16,6 +16,7 @@ import {
 } from './pages/PublicPages.jsx'
 import { WorkspaceGuard } from './components/Workspace.jsx'
 import { AssistantWidget } from './components/AssistantWidget.jsx'
+import { PwaInstallBanner } from './pwa/PwaInstall.jsx'
 import {
   BrowsePage,
   FavoritesPage,
@@ -83,6 +84,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <ApiErrorBanner />
+        <PwaInstallBanner />
         <AssistantWidget />
         <Toaster position="top-center" toastOptions={{ duration: 2800 }} />
       </AppProvider>
