@@ -1,6 +1,18 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AiProvider, AiProviderContent, AiProviderResponse } from './ai-provider';
+
+const UNAVAILABLE_MESSAGE = 'The LastBite assistant is temporarily unavailable. Please try again.';
+
+function sanitizeProviderDiagnostic(message: string, apiKey: string): string {
+  return message
+    .replaceAll(apiKey, '[redacted]')
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted]')
+    .replace(/sb_secret_[0-9A-Za-z_-]+/g, '[redacted]')
+    .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/([?&]key=)[^&\s]+/gi, '$1[redacted]')
+    .slice(0, 400);
+}
 
 const TOOL_DECLARATIONS = [{
   functionDeclarations: [
@@ -121,14 +133,15 @@ const TOOL_DECLARATIONS = [{
 
 @Injectable()
 export class GeminiProvider implements AiProvider {
+  private readonly logger = new Logger(GeminiProvider.name);
+
   constructor(private readonly config: ConfigService) {}
 
   async generate(contents: AiProviderContent[], systemInstruction: string): Promise<AiProviderResponse> {
     const apiKey = this.config.get<string>('GEMINI_API_KEY')?.trim();
     if (!apiKey) throw new ServiceUnavailableException('The LastBite assistant is not configured yet.');
-    const model = this.config.get<string>('AI_MODEL', 'gemini-2.5-flash');
+    const model = this.config.get<string>('AI_MODEL', 'gemini-3.5-flash-lite');
     const maxOutputTokens = Math.max(64, Math.min(2048, Number(this.config.get('AI_MAX_TOKENS') || 512)));
-    const temperature = Math.max(0, Math.min(1, Number(this.config.get('AI_TEMPERATURE') || 0.3)));
     try {
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -139,15 +152,53 @@ export class GeminiProvider implements AiProvider {
             systemInstruction: { parts: [{ text: systemInstruction }] },
             contents,
             tools: TOOL_DECLARATIONS,
-            generationConfig: { maxOutputTokens, temperature },
+            generationConfig: { maxOutputTokens },
           }),
           signal: AbortSignal.timeout(25_000),
         },
       );
-      if (!response.ok) throw new Error('Provider request failed.');
+      if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => undefined);
+        const providerError = typeof payload === 'object' && payload !== null && 'error' in payload
+          ? payload.error
+          : undefined;
+        const providerStatus = typeof providerError === 'object'
+          && providerError !== null
+          && 'status' in providerError
+          && typeof providerError.status === 'string'
+          && /^[A-Z0-9_]{1,48}$/.test(providerError.status)
+          ? providerError.status
+          : undefined;
+        const providerMessage = typeof providerError === 'object'
+          && providerError !== null
+          && 'message' in providerError
+          && typeof providerError.message === 'string'
+          ? sanitizeProviderDiagnostic(providerError.message, apiKey)
+          : undefined;
+
+        this.logger.warn(
+          `Gemini API returned HTTP ${response.status}`
+          + (providerStatus ? ` (${providerStatus})` : '')
+          + (providerMessage ? `: ${providerMessage}` : ''),
+        );
+        throw new ServiceUnavailableException(UNAVAILABLE_MESSAGE);
+      }
       return await response.json() as AiProviderResponse;
-    } catch {
-      throw new ServiceUnavailableException('The LastBite assistant is temporarily unavailable. Please try again.');
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      const errorName = error instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,40}$/.test(error.name)
+        ? error.name
+        : 'UnknownError';
+      const causeCode = error instanceof Error
+        && typeof error.cause === 'object'
+        && error.cause !== null
+        && 'code' in error.cause
+        && typeof error.cause.code === 'string'
+        && /^[A-Za-z0-9_-]{1,48}$/.test(error.cause.code)
+        ? error.cause.code
+        : undefined;
+      this.logger.error(`Gemini request failed (${errorName}${causeCode ? `, code=${causeCode}` : ''}).`);
+      throw new ServiceUnavailableException(UNAVAILABLE_MESSAGE);
     }
   }
 }
