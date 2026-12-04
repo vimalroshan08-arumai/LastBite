@@ -22,7 +22,17 @@ function safeReadinessData(details: unknown) {
     if (state !== 'ok' && state !== 'unavailable') return null;
     safeDependencies[name] = state;
   }
-  return { dependencies: safeDependencies };
+  const safeData: { dependencies: Record<string, ReadinessState>; objectStorageError?: string } = {
+    dependencies: safeDependencies,
+  };
+  const objectStorageError = (details as Record<string, unknown>).objectStorageError;
+  if (
+    typeof objectStorageError === 'string'
+    && /^Supabase Storage unavailable(?: \(code=[a-zA-Z0-9_-]{1,40}\))?\.$/.test(objectStorageError)
+  ) {
+    safeData.objectStorageError = objectStorageError;
+  }
+  return safeData;
 }
 
 @Catch()

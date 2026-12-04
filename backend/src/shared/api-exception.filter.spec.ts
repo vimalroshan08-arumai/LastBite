@@ -25,7 +25,11 @@ describe('ApiExceptionFilter', () => {
     };
 
     new ApiExceptionFilter().catch(
-      new ServiceUnavailableException({ message: 'Readiness check failed.', dependencies }),
+      new ServiceUnavailableException({
+        message: 'Readiness check failed.',
+        dependencies,
+        objectStorageError: 'Supabase Storage unavailable (code=InvalidApiKeyFormat).',
+      }),
       host,
     );
 
@@ -39,6 +43,7 @@ describe('ApiExceptionFilter', () => {
           redis: 'unavailable',
           objectStorage: 'unavailable',
         },
+        objectStorageError: 'Supabase Storage unavailable (code=InvalidApiKeyFormat).',
       },
     }));
   });

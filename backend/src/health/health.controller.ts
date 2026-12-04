@@ -46,12 +46,15 @@ export class HealthController {
     try {
       dependencies.objectStorage = await this.storage.ready() ? 'ok' : 'unavailable';
       if (dependencies.objectStorage !== 'ok') {
-        throw new ServiceUnavailableException('Object storage bucket is unavailable.');
+        throw new ServiceUnavailableException('Supabase Storage unavailable (code=BucketNotFound).');
       }
-    } catch {
+    } catch (error) {
       throw new ServiceUnavailableException({
         message: 'Readiness check failed.',
         dependencies,
+        objectStorageError: error instanceof ServiceUnavailableException
+          ? error.message
+          : 'Supabase Storage unavailable.',
       });
     }
     return { status: 'ready', dependencies };

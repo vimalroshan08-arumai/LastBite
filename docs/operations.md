@@ -5,6 +5,7 @@
 - `docker compose ps`: confirm the API and web containers are healthy.
 - `http://localhost:3000/health`: confirms the API process is responding.
 - `http://localhost:3000/ready`: confirms database, queue, and media dependencies.
+- A failing `/ready` response includes a sanitized `objectStorageError` code; storage logs never include credentials.
 - API logs include a request ID, method, path, status, and duration. Use the `X-Request-Id` response header when reporting an error.
 - If Prisma reports a schema mismatch, apply the checked-in migrations; do not use `prisma db push` against shared or production databases.
 - Compose uses the services in `backend/.env`; it does not provision local databases or seed demo records.

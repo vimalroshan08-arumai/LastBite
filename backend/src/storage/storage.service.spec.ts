@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient } from '@supabase/supabase-js';
 import { StorageService } from './storage.service';
@@ -33,6 +33,8 @@ describe('StorageService', () => {
     service = new StorageService(config);
   });
 
+  afterEach(() => jest.restoreAllMocks());
+
   it('creates an owner-scoped Supabase signed upload URL', async () => {
     createSignedUploadUrl.mockResolvedValue({
       data: { signedUrl: 'https://project.supabase.co/storage/v1/object/upload/sign/lastbite-media/file?token=test' },
@@ -45,6 +47,42 @@ describe('StorageService', () => {
     expect(upload.uploadUrl).toContain('token=test');
     expect(upload.publicUrl).toBe(`https://project.supabase.co/storage/v1/object/public/lastbite-media/${upload.key}`);
     expect(createSignedUploadUrl).toHaveBeenCalledWith(upload.key);
+  });
+
+  it.each(['profiles', 'shops'] as const)('creates a signed upload URL for %s images', async (scope) => {
+    createSignedUploadUrl.mockResolvedValue({
+      data: { signedUrl: 'https://project.supabase.co/storage/v1/object/upload/sign/lastbite-media/file?token=test' },
+      error: null,
+    });
+
+    const upload = await service.createUploadUrl(scope, 'owner-id', 'image/png', 120);
+
+    expect(upload.key).toMatch(new RegExp(`^${scope}/owner-id/[0-9a-f-]+\\.png$`));
+    expect(upload.publicUrl).toBe(`https://project.supabase.co/storage/v1/object/public/lastbite-media/${upload.key}`);
+  });
+
+  it('reports readiness when the configured bucket is accessible', async () => {
+    getBucket.mockResolvedValue({ data: { id: 'lastbite-media' }, error: null });
+    await expect(service.ready()).resolves.toBe(true);
+    expect(getBucket).toHaveBeenCalledWith('lastbite-media');
+  });
+
+  it('reports the configured bucket as unavailable and logs only a sanitized error code', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    getBucket.mockResolvedValue({
+      data: null,
+      error: { code: 'AccessDenied', statusCode: '403', message: 'Invalid Compact JWS' },
+    });
+
+    await expect(service.ready()).rejects.toThrow('Supabase Storage unavailable (code=InvalidApiKeyFormat).');
+    expect(getBucket).toHaveBeenCalledWith('lastbite-media');
+    expect(warn).toHaveBeenCalledWith('Supabase Storage readiness check failed (code=InvalidApiKeyFormat).');
+  });
+
+  it('deletes only the requested object key from the configured bucket', async () => {
+    remove.mockResolvedValue({ error: null });
+    await service.deleteObject('profiles/user-id/image.png');
+    expect(remove).toHaveBeenCalledWith(['profiles/user-id/image.png']);
   });
 
   it('rejects invalid file types and files above the configured limit', async () => {

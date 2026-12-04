@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -19,6 +20,7 @@ export type ImageScope = 'listings' | 'shops' | 'profiles';
 
 @Injectable()
 export class StorageService {
+  private readonly logger = new Logger(StorageService.name);
   private readonly client: SupabaseClient;
   private readonly bucket: string;
   private readonly publicEndpoint: string;
@@ -42,8 +44,12 @@ export class StorageService {
   async ready() {
     const { data, error } = await this.client.storage.getBucket(this.bucket);
     if (error) {
+      const code = this.logStorageError('readiness check', error);
       if (Number(error.statusCode) === 404) return false;
-      throw new ServiceUnavailableException('Supabase Storage is unavailable.', { cause: error });
+      throw new ServiceUnavailableException(
+        `Supabase Storage unavailable (code=${code}).`,
+        { cause: error },
+      );
     }
     return Boolean(data);
   }
@@ -64,6 +70,7 @@ export class StorageService {
     const key = `${scope}/${ownerId}/${randomUUID()}.${IMAGE_EXTENSIONS[contentType]}`;
     const { data, error } = await this.client.storage.from(this.bucket).createSignedUploadUrl(key);
     if (error) {
+      this.logStorageError('signed upload URL creation', error);
       throw new ServiceUnavailableException('A Supabase Storage upload URL could not be created.', { cause: error });
     }
     return {
@@ -92,6 +99,7 @@ export class StorageService {
     }
     const { data, error } = await this.client.storage.from(this.bucket).info(key);
     if (error) {
+      this.logStorageError('uploaded object verification', error);
       if (Number(error.statusCode) === 404) {
         throw new BadRequestException('Uploaded image was not found.');
       }
@@ -108,6 +116,7 @@ export class StorageService {
   async deleteObject(key: string) {
     const { error } = await this.client.storage.from(this.bucket).remove([key]);
     if (error) {
+      this.logStorageError('object deletion', error);
       throw new ServiceUnavailableException('The image could not be deleted from Supabase Storage.', { cause: error });
     }
   }
@@ -127,6 +136,7 @@ export class StorageService {
         sortBy: { column: 'name', order: 'asc' },
       });
       if (error) {
+        this.logStorageError('object listing', error);
         throw new ServiceUnavailableException('Supabase Storage objects could not be listed.', { cause: error });
       }
       for (const entry of data) {
@@ -140,5 +150,20 @@ export class StorageService {
       }
       if (data.length < pageSize) return;
     }
+  }
+
+  private logStorageError(operation: string, error: unknown) {
+    let code = 'unknown';
+    if (typeof error === 'object' && error !== null) {
+      const storageError = error as { code?: unknown; statusCode?: unknown; message?: unknown };
+      if (typeof storageError.code === 'string') code = storageError.code;
+      else if (typeof storageError.statusCode === 'string' || typeof storageError.statusCode === 'number') {
+        code = String(storageError.statusCode);
+      }
+      if (storageError.message === 'Invalid Compact JWS') code = 'InvalidApiKeyFormat';
+    }
+    code = code.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'unknown';
+    this.logger.warn(`Supabase Storage ${operation} failed (code=${code}).`);
+    return code;
   }
 }
