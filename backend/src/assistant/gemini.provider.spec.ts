@@ -16,6 +16,37 @@ describe('GeminiProvider', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('sends the configured chat to Gemini and returns its response', async () => {
+    const configValues: Record<string, string> = {
+      GEMINI_API_KEY: 'test-gemini-key',
+      AI_MODEL: 'gemini-2.5-flash',
+    };
+    const config = {
+      get: jest.fn((key: string, fallback?: string) => configValues[key] ?? fallback),
+    };
+    const providerResponse = {
+      candidates: [{ content: { role: 'model', parts: [{ text: 'Browse active listings.' }] } }],
+    };
+    const fetch = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => providerResponse,
+    } as Response);
+    const provider = new GeminiProvider(config as never);
+    const contents = [{ role: 'user' as const, parts: [{ text: 'Find food' }] }];
+
+    await expect(provider.generate(contents, 'Only use LastBite knowledge.'))
+      .resolves.toEqual(providerResponse);
+
+    expect(fetch).toHaveBeenCalledWith(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'test-gemini-key' },
+        body: expect.stringContaining('"systemInstruction"'),
+      }),
+    );
+  });
+
   it('does not expose provider errors or the API key to callers', async () => {
     const secret = 'private-test-key';
     const configValues: Record<string, string> = {

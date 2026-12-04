@@ -65,7 +65,7 @@ List responses contain `items` and `pagination` (`page`, `limit`, `total`, `tota
 | `GET`, `PATCH`            | `/api/v1/shops/me`                                      | Shop owner           | Read/update shop profile                                |
 | `GET`                     | `/api/v1/impact/{summary,monthly,recent,categories}`    | Authenticated        | Impact estimates and activity                           |
 | `GET`, `PATCH`, `POST`    | `/api/v1/notifications...`                              | Authenticated        | Read notifications and update read state                |
-| `POST`                    | `/api/v1/assistant/chat`                                 | Public; optional auth| Gemini-backed help, listing search, and allowed tools    |
+| `POST`                    | `/api/v1/assistant/chat`                                 | Authenticated       | Gemini-backed help, listing search, and allowed tools    |
 | `GET`, `POST`, `DELETE`   | `/api/v1/assistant/conversations...`                     | Authenticated        | Create, list, read, and delete own chat history          |
 | `POST`                    | `/api/v1/assistant/actions/:id/confirm`                  | Authenticated/owner  | Confirm a prepared reservation, issue report, or listing change |
 | `POST`                    | `/api/v1/internal/jobs/run`                             | `JOBS_CRON_SECRET`   | Trigger expiry/reminder jobs when worker is disabled    |
@@ -89,8 +89,8 @@ The internal job endpoint requires an exact `Authorization: Bearer <JOBS_CRON_SE
 
 ## LastBite assistant
 
-`POST /api/v1/assistant/chat` accepts `{ "message": "...", "conversationId": "optional UUID" }`. Public requests can use public listings and curated help only. A valid bearer access token enables role-specific tools; the API still checks role and ownership. Authenticated histories are stored in PostgreSQL and can be deleted by their owner.
+`POST /api/v1/assistant/chat` requires a bearer access token and accepts `{ "message": "...", "conversationId": "optional UUID" }`. The assistant uses public listing data and curated help; authenticated role-specific tools remain subject to backend role and ownership checks. Histories are stored in PostgreSQL and can be deleted by their owner.
 
 Reservation creation/cancellation, issue reporting, listing draft creation, and listing status updates first return a short-lived pending action. Only the authenticated owner can confirm it through `/assistant/actions/:id/confirm`; the action is single-use. Shop owners can read their own listings and reservations. The current assistant uses request/response generation (not streaming). The available support integration creates the existing reservation issue report, not a customer-support ticketing conversation. Admin/support-agent actions, favorites/profile management, and collection actions are not exposed as assistant tools.
 
-The backend sends chat messages and the minimum tool results needed to Google Gemini. Do not enter passwords, tokens, payment data, or sensitive personal information. API keys stay on the backend. Set `AI_PROVIDER=gemini`, `AI_MODEL`, and `GEMINI_API_KEY`; the configured request limit is enforced in Redis per authenticated user or anonymous IP.
+The backend sends chat messages and the minimum tool results needed to Google Gemini. Do not enter passwords, tokens, payment data, or sensitive personal information. API keys stay on the backend. Set `AI_PROVIDER=gemini`, `AI_MODEL`, and `GEMINI_API_KEY`; the configured request limit is enforced in Redis per authenticated user.

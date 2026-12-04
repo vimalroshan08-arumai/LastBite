@@ -124,7 +124,7 @@ export class GeminiProvider implements AiProvider {
   constructor(private readonly config: ConfigService) {}
 
   async generate(contents: AiProviderContent[], systemInstruction: string): Promise<AiProviderResponse> {
-    const apiKey = this.config.get<string>('GEMINI_API_KEY');
+    const apiKey = this.config.get<string>('GEMINI_API_KEY')?.trim();
     if (!apiKey) throw new ServiceUnavailableException('The LastBite assistant is not configured yet.');
     const model = this.config.get<string>('AI_MODEL', 'gemini-2.5-flash');
     const maxOutputTokens = Math.max(64, Math.min(2048, Number(this.config.get('AI_MAX_TOKENS') || 512)));

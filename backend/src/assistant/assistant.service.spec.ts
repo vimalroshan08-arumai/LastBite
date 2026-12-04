@@ -3,7 +3,7 @@ import { UserRole } from '@prisma/client';
 import type { AiProvider } from './ai-provider';
 import { AssistantService } from './assistant.service';
 
-function createService(provider: AiProvider) {
+function createService(provider: AiProvider, configOverrides: Record<string, string> = {}) {
   const prisma = {
     assistantConversation: {
       create: jest.fn().mockResolvedValue({ id: 'conversation-id' }),
@@ -28,6 +28,7 @@ function createService(provider: AiProvider) {
   const configValues: Record<string, string> = {
     AI_PROVIDER: 'gemini',
     AI_MAX_REQUESTS_PER_USER: '20',
+    ...configOverrides,
   };
   const config = {
     get: jest.fn((key: string, fallback?: string) => configValues[key] ?? fallback),
@@ -45,43 +46,77 @@ function createService(provider: AiProvider) {
     redis as never,
     provider,
   );
-  return { service, prisma, listings, reservations };
+  return { service, prisma, listings, reservations, redis, configValues };
 }
 
 describe('AssistantService', () => {
-  it('answers a public help question without saving an anonymous conversation', async () => {
+  it('returns a provider reply and stores an authenticated conversation', async () => {
     const provider = {
       generate: jest.fn().mockResolvedValue({
         candidates: [{ content: { parts: [{ text: 'Browse the active listings.' }] } }],
       }),
     };
     const { service, prisma } = createService(provider);
+    const shopper = {
+      id: 'shopper-id',
+      role: UserRole.SHOPPER,
+      email: 'shopper@example.test',
+      displayName: 'Shopper',
+    };
 
-    await expect(service.chat(undefined, { message: 'How does LastBite work?' }, '203.0.113.8'))
+    await expect(service.chat(shopper, { message: 'How does LastBite work?' }))
       .resolves.toEqual({
-        conversationId: null,
+        conversationId: 'conversation-id',
         reply: 'Browse the active listings.',
         pendingAction: undefined,
       });
-    expect(prisma.assistantConversation.create).not.toHaveBeenCalled();
-    expect(prisma.assistantMessage.create).not.toHaveBeenCalled();
+    expect(prisma.assistantConversation.create).toHaveBeenCalledWith({ data: { userId: shopper.id } });
+    expect(prisma.assistantMessage.create).toHaveBeenCalledTimes(2);
   });
 
-  it('rejects private shopper tools for unauthenticated visitors', async () => {
+  it('requires authentication before rate limiting, saving, or calling the provider', async () => {
+    const provider = {
+      generate: jest.fn(),
+    };
+    const { service, prisma, redis } = createService(provider);
+
+    await expect(service.chat(undefined, { message: 'How does LastBite work?' }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(redis.incrementWithExpiry).not.toHaveBeenCalled();
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(prisma.assistantConversation.create).not.toHaveBeenCalled();
+  });
+
+  it('limits chat requests by authenticated user in Redis', async () => {
     const provider = {
       generate: jest.fn().mockResolvedValue({
-        candidates: [{
-          content: {
-            parts: [{ functionCall: { name: 'get_my_reservations', args: {} } }],
-          },
-        }],
+        candidates: [{ content: { parts: [{ text: 'Browse the active listings.' }] } }],
       }),
     };
-    const { service, reservations } = createService(provider);
+    const { service, redis } = createService(provider, { AI_MAX_REQUESTS_PER_USER: '1' });
+    const shopper = {
+      id: 'shopper-id',
+      role: UserRole.SHOPPER,
+      email: 'shopper@example.test',
+      displayName: 'Shopper',
+    };
+    redis.incrementWithExpiry.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
 
-    await expect(service.chat(undefined, { message: 'Show my reservations' }, '203.0.113.8'))
-      .rejects.toBeInstanceOf(UnauthorizedException);
-    expect(reservations.listForShopper).not.toHaveBeenCalled();
+    await service.chat(shopper, { message: 'How does LastBite work?' });
+    await expect(service.chat(shopper, { message: 'How do I collect an order?' }))
+      .rejects.toMatchObject({ status: 429 });
+
+    expect(redis.incrementWithExpiry).toHaveBeenNthCalledWith(
+      1,
+      `assistant:rate:user:${shopper.id}`,
+      60,
+    );
+    expect(redis.incrementWithExpiry).toHaveBeenNthCalledWith(
+      2,
+      `assistant:rate:user:${shopper.id}`,
+      60,
+    );
+    expect(provider.generate).toHaveBeenCalledTimes(1);
   });
 
   it('rejects shopper-only account data for a shop owner', async () => {

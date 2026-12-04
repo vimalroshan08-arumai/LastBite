@@ -6,19 +6,17 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../shared/auth.types';
 import { CurrentUser } from '../shared/current-user.decorator';
+import { JwtAuthGuard } from '../shared/jwt-auth.guard';
 import { AssistantChatDto } from './assistant.dto';
 import { AssistantService } from './assistant.service';
-import { OptionalJwtAuthGuard } from './optional-jwt-auth.guard';
 
 @ApiTags('assistant')
-@UseGuards(OptionalJwtAuthGuard)
+@UseGuards(JwtAuthGuard)
 @Controller('assistant')
 export class AssistantController {
   constructor(private readonly assistant: AssistantService) {}
@@ -27,9 +25,8 @@ export class AssistantController {
   chat(
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Body() dto: AssistantChatDto,
-    @Req() request: Request,
   ) {
-    return this.assistant.chat(user, dto, request.ip);
+    return this.assistant.chat(user, dto);
   }
 
   @Post('actions/:id/confirm')

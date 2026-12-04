@@ -12,11 +12,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client.js'
 import { useApp } from '../state/useApp.js'
 import './AssistantWidget.css'
 
-const WELCOME = "Hi, I'm the LastBite assistant. I can help you find surplus food, understand reservations, manage listings, and contact support. How can I help?"
+const WELCOME = "Hi, I'm the LastBite assistant. I can help you find surplus food, understand reservations, and manage listings. How can I help?"
 const SUGGESTIONS = ['How do reservations work?', 'Find available food', 'How do I collect my order?']
 
 function formatConversationTime(date) {
@@ -137,6 +138,10 @@ export function AssistantWidget() {
   async function sendMessage(value = text) {
     const message = value.trim()
     if (!message || busy) return
+    if (!user) {
+      setError('Sign in to chat with the LastBite assistant.')
+      return
+    }
     setText('')
     setError('')
     setRetryText('')
@@ -274,12 +279,12 @@ export function AssistantWidget() {
                 <p>{WELCOME}</p>
                 <div className="assistant-suggestions">
                   {SUGGESTIONS.map((suggestion) => (
-                    <button type="button" key={suggestion} disabled={!ready || busy} onClick={() => sendMessage(suggestion)}>
+                    <button type="button" key={suggestion} disabled={!user || !ready || busy} onClick={() => sendMessage(suggestion)}>
                       {suggestion}
                     </button>
                   ))}
                 </div>
-                {!user && <small>Sign in to ask about your reservations or account.</small>}
+                {!user && <small><Link to="/sign-in">Sign in</Link> to chat with the LastBite assistant.</small>}
               </div>
             )}
             {messages.map((message) => (
@@ -349,9 +354,9 @@ export function AssistantWidget() {
               maxLength={2000}
               rows={1}
               placeholder="Ask a question…"
-              disabled={!ready || busy}
+              disabled={!user || !ready || busy}
             />
-            <button type="submit" aria-label="Send message" disabled={!ready || busy || !text.trim()}>
+            <button type="submit" aria-label="Send message" disabled={!user || !ready || busy || !text.trim()}>
               <Send size={17} aria-hidden="true" />
             </button>
           </form>
