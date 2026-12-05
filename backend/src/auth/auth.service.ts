@@ -111,7 +111,7 @@ export class AuthService {
     const valid = user
       ? await bcrypt.compare(dto.password, user.passwordHash)
       : await bcrypt.compare(dto.password, '$2b$12$C6UzMDM.H6dfI/f/IKcEe.1OUrZdo2oC6A7Yl4C3Vj8v4bM2a5xjG');
-    const roleMatches = user?.role === (dto.role === 'SHOP_OWNER' ? UserRole.SHOP_OWNER : UserRole.SHOPPER);
+    const roleMatches = user?.role === dto.role;
     if (!user || !valid || !roleMatches || user.status !== AccountStatus.ACTIVE || user.deletedAt) {
       throw new UnauthorizedException('Email, password, or account type is incorrect.');
     }

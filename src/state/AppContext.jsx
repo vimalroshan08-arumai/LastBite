@@ -3,7 +3,7 @@ import { api, clearAccessToken, setAccessToken, uploadFile } from '../api/client
 import { AppContext } from './appContext.js'
 
 function frontendRole(role) {
-  return role === 'SHOP_OWNER' ? 'shop' : role === 'SHOPPER' ? 'shopper' : 'admin'
+  return role === 'ADMIN' ? 'admin' : role === 'SHOP_OWNER' ? 'shop' : 'shopper'
 }
 
 function normalizeProfile(sessionUser, profile, role) {
@@ -20,6 +20,7 @@ function normalizeProfile(sessionUser, profile, role) {
       city: profile.city,
       district: profile.district,
       verificationStatus: profile.verificationStatus,
+      verificationReason: profile.rejectionReason || '',
       openingHours: profile.profile?.openingHours || {},
       pickupInstructions: profile.profile?.pickupInstructions || '',
       foodCategories: profile.profile?.foodCategories || [],
@@ -210,7 +211,7 @@ export function AppProvider({ children }) {
     const result = await api.auth.login({
       email,
       password,
-      role: role === 'shop' ? 'SHOP_OWNER' : 'SHOPPER',
+      role: role === 'shop' ? 'SHOP_OWNER' : role === 'admin' ? 'ADMIN' : 'SHOPPER',
       remember,
     })
     return authenticate(result)

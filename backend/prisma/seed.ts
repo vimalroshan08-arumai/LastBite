@@ -8,6 +8,37 @@ import { hash } from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+async function seedDevelopmentAdmin() {
+  if (process.env.SEED_ADMIN !== "true") return;
+  if (process.env.NODE_ENV !== "development") {
+    throw new Error("Admin seeding is available only in NODE_ENV=development.");
+  }
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email || !password || password.length < 16) {
+    throw new Error("SEED_ADMIN requires ADMIN_EMAIL and an ADMIN_PASSWORD of at least 16 characters.");
+  }
+
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    if (existing.role !== UserRole.ADMIN) {
+      throw new Error("The requested development admin email already belongs to a non-admin account.");
+    }
+    console.log(`Development admin already exists: ${email}`);
+    return;
+  }
+
+  await prisma.user.create({
+    data: {
+      email,
+      passwordHash: await hash(password, 12),
+      role: UserRole.ADMIN,
+      displayName: "LastBite Admin",
+    },
+  });
+  console.log(`Created development admin: ${email}`);
+}
+
 async function main() {
   if (
     process.env.NODE_ENV === "production" ||
@@ -140,6 +171,7 @@ async function main() {
     skipDuplicates: true,
   });
 
+  await seedDevelopmentAdmin();
   console.log(`Seeded local shopper: ${shopper.email}`);
   console.log(`Seeded local shop: ${shopUser.email}`);
 }

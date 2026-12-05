@@ -22,6 +22,67 @@
 - Run the CI workflow, inspect dependency advisories, deploy migrations as a controlled release step, and verify `/ready` after rollout.
 - This repository does not auto-deploy to AWS; configure an approved release pipeline and least-privilege GitHub OIDC role in the target account.
 
+## Shop verification and first admin
+
+The admin dashboard is at `/admin`. Admin accounts are not available through
+public registration. Admin routes require a valid access JWT and the matching
+`ADMIN` role read from the database; the frontend route is only a usability
+guard, not the security boundary. Approve and reject decisions are audited,
+and only pending shops can be decided. Rejection reasons are visible to the
+shop owner. Only verified shops can publish, and shoppers only receive active,
+unexpired listings with remaining stock.
+
+For a local development admin, set `NODE_ENV=development`,
+`SEED_DEMO_DATA=true`, and `SEED_ADMIN=true` in the ignored
+`backend/.env`; provide `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at
+least 16 characters using a local secret manager or password manager. Never
+commit these values. Then run from `backend`:
+
+```powershell
+pnpm exec prisma migrate dev --name add-shop-rejection-reason
+pnpm exec prisma generate
+pnpm prisma:seed
+```
+
+The seed refuses `NODE_ENV=production`, requires explicit demo/admin seed
+flags, creates a new admin only when the email is unused, and never resets an
+existing password or promotes a non-admin account. Its sample verified shop is
+for local demo data only; production registrations remain pending.
+
+For production, provision the first admin through a reviewed, access-controlled
+database operation on an already authenticated, operator-approved shopper
+account. In a controlled SQL session, update only that exact active, non-deleted
+account (substitute the approved email using a bound parameter):
+
+```sql
+BEGIN;
+UPDATE "User"
+SET "role" = 'ADMIN', "updatedAt" = NOW()
+WHERE lower("email") = lower('<approved-admin-email>')
+  AND "role" = 'SHOPPER'
+  AND "status" = 'ACTIVE'
+  AND "deletedAt" IS NULL
+RETURNING "id", "email", "role";
+```
+
+Commit only if exactly one expected account is returned; otherwise roll back
+and investigate. This retains the account's existing password hash and creates
+no administrator password in SQL. Do not place passwords, password hashes,
+JWTs, or database secrets in application source, frontend variables, or shell
+history. Keep database access limited to release/security operators and retain
+the change record.
+Apply the additive migration during the production release with:
+
+```powershell
+pnpm exec prisma migrate deploy
+pnpm exec prisma generate
+```
+
+Never use `prisma migrate reset` on production or shared data. After provisioning,
+sign in at `/sign-in?role=admin`, open `/admin`, review each pending shop's
+details, and approve or reject with a clear reason. Do not bulk-approve shops
+or change listing statuses to make them public.
+
 ## Vercel frontend and backend environments
 
 The Vite frontend can be deployed from the repository root to Vercel; `vercel.json`

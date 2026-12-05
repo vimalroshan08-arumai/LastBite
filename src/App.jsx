@@ -30,7 +30,6 @@ import {
   ShopperProfilePage,
 } from './pages/ShopperPages.jsx'
 import {
-  AdminPlaceholderPage,
   ListingFormPage,
   ShopDashboardPage,
   ShopImpactPage,
@@ -38,6 +37,7 @@ import {
   ShopOrdersPage,
   ShopProfilePage,
 } from './pages/ShopPages.jsx'
+import { AdminDashboardPage } from './pages/AdminPage.jsx'
 import './App.css'
 
 function App() {
@@ -80,7 +80,7 @@ function App() {
             <Route path="impact" element={<ShopImpactPage />} />
             <Route path="profile" element={<ShopProfilePage />} />
           </Route>
-          <Route path="/admin" element={<AdminPlaceholderPage />} />
+          <Route path="/admin" element={<AdminGuard />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <ApiErrorBanner />
@@ -105,6 +105,15 @@ function ReservationGuard() {
   if (!user) return <Navigate to="/sign-in?role=shopper" replace state={{ from: location.pathname }} />
   if (user.role !== 'shopper') return <Navigate to="/shop" replace />
   return <ReservationPage />
+}
+
+function AdminGuard() {
+  const { user, ready } = useApp()
+  const location = useLocation()
+  if (!ready) return <div className="chart-loading">Connecting to LastBite…</div>
+  if (!user) return <Navigate to="/sign-in?role=admin" replace state={{ from: location.pathname }} />
+  if (user.role !== 'admin') return <Navigate to={user.role === 'shop' ? '/shop' : '/shopper'} replace />
+  return <AdminDashboardPage />
 }
 
 function OnboardingGuard() {

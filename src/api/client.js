@@ -182,6 +182,16 @@ export const api = {
     setShopLogo: (body) => apiRequest('/shops/me/logo', { method: 'PATCH', body }),
     deleteShopLogo: () => apiRequest('/shops/me/logo', { method: 'DELETE' }),
   },
+  admin: {
+    pendingShops: () => apiRequest('/admin/shops/pending'),
+    approveShop: (shopId) => apiRequest(`/admin/shops/${encodeURIComponent(shopId)}/approve`, { method: 'PATCH' }),
+    rejectShop: (shopId, reason) => apiRequest(`/admin/shops/${encodeURIComponent(shopId)}/reject`, {
+      method: 'PATCH',
+      body: { reason },
+    }),
+    users: () => apiRequest('/admin/users'),
+    reports: () => apiRequest('/admin/reports'),
+  },
   impact: {
     summary: () => apiRequest('/impact/summary'),
     monthly: (months = 6) => apiRequest(`/impact/monthly${queryString({ months })}`),

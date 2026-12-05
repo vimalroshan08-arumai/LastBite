@@ -32,6 +32,7 @@ export class ListingsService {
     const where: Prisma.FoodListingWhereInput = {
       status: ListingStatus.ACTIVE,
       deletedAt: null,
+      availableQuantity: { gt: 0 },
       expiresAt: query.expiresWithinHours !== undefined
         ? { gt: now, lte: new Date(now.getTime() + query.expiresWithinHours * 3_600_000) }
         : { gt: now },
@@ -119,6 +120,9 @@ export class ListingsService {
       include: this.listingInclude(),
     });
     if (!record) throw new NotFoundException('Listing was not found.');
+    if (record.availableQuantity <= record.reservedQuantity) {
+      throw new NotFoundException('Listing was not found.');
+    }
     return this.serialize(record, latitude, longitude);
   }
 
@@ -349,9 +353,11 @@ export class ListingsService {
         expiresAt: { gt: new Date() },
         shop: { verificationStatus: ShopVerificationStatus.VERIFIED, deletedAt: null },
       },
-      select: { id: true },
+      select: { id: true, availableQuantity: true, reservedQuantity: true },
     });
-    if (!listing) throw new NotFoundException('Active listing was not found.');
+    if (!listing || listing.availableQuantity <= listing.reservedQuantity) {
+      throw new NotFoundException('Active listing was not found.');
+    }
     await this.prisma.favorite.upsert({
       where: { userId_listingId: { userId, listingId } },
       create: { userId, listingId },

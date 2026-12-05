@@ -83,12 +83,28 @@ See [API notes](./docs/api.md), [operations and deployment notes](./docs/operati
 
 The floating assistant uses a backend-only Google Gemini adapter (`gemini-2.5-flash` by default), the existing listing/reservation/impact services, and a small curated help set. Configure `AI_PROVIDER`, `AI_MODEL`, `GEMINI_API_KEY`, `AI_MAX_TOKENS`, `AI_TEMPERATURE`, and `AI_MAX_REQUESTS_PER_USER` in `backend/.env`; never add an AI key to a `VITE_*` setting. Apply reviewed database migrations with `corepack pnpm exec prisma migrate deploy` before enabling the endpoint. Authenticated chat history is persisted and deletable; reservation cancellation and listing changes need explicit confirmation. See [assistant API and safety limits](./docs/api.md#lastbite-assistant).
 
+## Admin and shop verification
+
+Shop accounts start pending and cannot publish until approved by an
+administrator. Admin users are not publicly registerable. The protected
+dashboard is available at `/admin`; approve/reject decisions are recorded in
+the audit log, and shop owners can read their rejection reason in their
+profile. Public browse/detail responses require a verified shop, an active
+unexpired listing, and available stock.
+
+For local development, create an admin only through the opt-in development
+seed (`NODE_ENV=development`, `SEED_DEMO_DATA=true`, `SEED_ADMIN=true`, plus
+private `ADMIN_EMAIL` and `ADMIN_PASSWORD` values in `backend/.env`). For
+production, use a reviewed manual database operation; never use the local seed
+or auto-approve registrations in production. See
+[first-admin provisioning and deployment steps](./docs/operations.md#shop-verification-and-first-admin).
+
 ## Deliberate provider and product boundaries
 
 - Google token exchange requires `GOOGLE_CLIENT_ID`; without it, Google sign-in is unavailable and email/password remains usable.
 - Email delivery, push delivery, payment processing, and shop verification decisions need real providers/operations; no production provider credentials are included.
 - Impact figures are estimates derived from configured factors, not verified environmental claims.
-- Admin APIs exist, but the frontend admin area remains a placeholder.
+- Admin APIs and the protected shop-verification dashboard are available.
 - `infra/aws/` is a legacy Terraform reference that still defines S3 resources; it is not the supported deployment path for the current Supabase Storage backend. CI validates code; production release/deployment still requires provisioned services, secrets, domains, and approval.
 - The assistant is not a full support-ticket or admin console. It can submit the existing shopper reservation issue report and operate a limited set of confirmed listing/reservation actions; streaming, human handoff, AI feedback, and admin/support-agent actions are not implemented.
 

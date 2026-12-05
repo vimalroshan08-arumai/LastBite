@@ -75,7 +75,10 @@ describe('AuthService registration and login', () => {
       displayName: 'A Shopper',
     };
     const prisma = {
-      user: { create: jest.fn().mockResolvedValue(user) },
+      user: {
+        create: jest.fn().mockResolvedValue(user),
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
       refreshToken: { create: jest.fn().mockResolvedValue({}) },
     };
@@ -83,13 +86,14 @@ describe('AuthService registration and login', () => {
     const response = { cookie: jest.fn() } as unknown as Response;
 
     try {
-      const result = await service.registerShopper({
+      const registration = Object.assign({
         fullName: 'A Shopper',
         email: ' Shopper@Example.com ',
         phone: '1234567890',
         city: 'Coimbatore',
         password: 'LocalTestPassword123!',
-      }, request, response);
+      }, { role: 'ADMIN' });
+      const result = await service.registerShopper(registration, request, response);
 
       const createData = prisma.user.create.mock.calls[0][0].data;
       expect(createData.role).toBe(UserRole.SHOPPER);
@@ -97,6 +101,13 @@ describe('AuthService registration and login', () => {
       expect(await bcrypt.compare('LocalTestPassword123!', createData.passwordHash)).toBe(true);
       expect(result.user).toMatchObject({ id: user.id, role: UserRole.SHOPPER });
       expect(response.cookie).toHaveBeenCalledWith('lastbite_refresh', expect.any(String), expect.objectContaining({ httpOnly: true }));
+
+      await expect(service.login({
+        email: 'shopper@example.com',
+        password: 'LocalTestPassword123!',
+        role: 'ADMIN',
+        remember: false,
+      }, request, response)).rejects.toThrow('Email, password, or account type is incorrect.');
     } finally {
       await close();
     }
@@ -212,6 +223,23 @@ describe('AuthService registration and login', () => {
         remember: false,
       }, request, response);
       expect(ownerResult.user).toMatchObject({ id: owner.id, role: UserRole.SHOP_OWNER });
+
+      const admin = {
+        ...user,
+        id: 'admin-id',
+        email: 'admin@example.com',
+        role: UserRole.ADMIN,
+        displayName: 'Administrator',
+        passwordHash: await bcrypt.hash('LocalTestPassword123!', 4),
+      };
+      prisma.user.findUnique.mockResolvedValueOnce(admin);
+      const adminResult = await service.login({
+        email: 'admin@example.com',
+        password: 'LocalTestPassword123!',
+        role: 'ADMIN',
+        remember: false,
+      }, request, response);
+      expect(adminResult.user).toMatchObject({ id: admin.id, role: UserRole.ADMIN });
     } finally {
       await close();
     }

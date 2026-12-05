@@ -78,8 +78,8 @@ export class LoginDto {
   @MaxLength(128)
   password!: string;
 
-  @Matches(/^(SHOPPER|SHOP_OWNER)$/)
-  role!: 'SHOPPER' | 'SHOP_OWNER';
+  @Matches(/^(SHOPPER|SHOP_OWNER|ADMIN)$/)
+  role!: 'SHOPPER' | 'SHOP_OWNER' | 'ADMIN';
 
   @IsOptional()
   @IsBoolean()

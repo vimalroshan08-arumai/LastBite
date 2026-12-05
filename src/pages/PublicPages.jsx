@@ -13,6 +13,7 @@ const heroImage = 'https://images.unsplash.com/photo-1542838132-92c53300491e?aut
 
 function PublicNav() {
   const [open, setOpen] = useState(false)
+  const { user } = useApp()
   return (
     <header className="public-nav">
       <div className="public-nav-inner">
@@ -24,6 +25,7 @@ function PublicNav() {
           <a href="/#how-it-works" onClick={() => setOpen(false)}>How it works</a>
           <a href="/#for-shops" onClick={() => setOpen(false)}>For shops</a>
           <Link to="/browse" onClick={() => setOpen(false)}>Explore food</Link>
+          {user?.role === 'admin' && <Link to="/admin" onClick={() => setOpen(false)}>Admin dashboard</Link>}
           <Link className="nav-sign-in" to="/sign-in" onClick={() => setOpen(false)}>Sign in</Link>
           <Link className="button button--green button--small" to="/get-started" onClick={() => setOpen(false)}>Get started <ArrowUpRight size={15} /></Link>
         </nav>
@@ -38,7 +40,7 @@ function PublicFooter() {
       <div className="footer-main">
         <div className="footer-brand-block"><Brand inverse /><p>Good food, shared locally.<br />Less waste, one pickup at a time.</p></div>
         <div className="footer-column"><strong>Explore</strong><a href="/#how-it-works">About</a><a href="/#how-it-works">How it works</a><a href="/#for-shops">For shops</a><Link to="/browse">Browse food</Link></div>
-        <div className="footer-column"><strong>Help</strong><a href="tel:+919487620467">Call customer care</a><a href="tel:+919487620467">+91 9487620467</a><Link to="/admin">Platform status</Link></div>
+        <div className="footer-column"><strong>Help</strong><a href="tel:+919487620467">Call customer care</a><a href="tel:+919487620467">+91 9487620467</a></div>
         <div className="footer-column"><strong>Good to know</strong><Link to="/legal/terms">Terms</Link><Link to="/legal/privacy">Privacy</Link><a href="https://www.instagram.com/" target="_blank" rel="noreferrer">Instagram <ArrowUpRight size={13} /></a></div>
       </div>
       <div className="footer-bottom"><span>© 2026 LastBite.</span><span>Impact estimates are illustrative.</span><a href="https://unsplash.com" target="_blank" rel="noreferrer">Food photography via Unsplash</a></div>
@@ -113,7 +115,7 @@ export function SignInPage() {
   const [googleLoading, setGoogleLoading] = useState(false)
   const [demoLoading, setDemoLoading] = useState('')
   const [error, setError] = useState('')
-  const [role, setRole] = useState(params.get('role') === 'shop' ? 'shop' : 'shopper')
+  const [role, setRole] = useState(['shop', 'admin'].includes(params.get('role')) ? params.get('role') : 'shopper')
   const submitting = useRef(false)
   const demoAuthEnabled = isLocalDemoAuthEnabled({
     mode: import.meta.env.VITE_DEMO_AUTH_MODE,
@@ -123,7 +125,7 @@ export function SignInPage() {
   })
 
   useEffect(() => {
-    if (demoAuthEnabled || !GOOGLE_CLIENT_ID || !googleButtonRef.current) return
+    if (role === 'admin' || demoAuthEnabled || !GOOGLE_CLIENT_ID || !googleButtonRef.current) return
 
     let cancelled = false
     loadGoogleIdentityServices().then(() => {
@@ -180,7 +182,9 @@ export function SignInPage() {
       await login({ email, password, remember, role })
       toast.success('Welcome back.')
       const next = location.state?.from
-      navigate(typeof next === 'string' && next.startsWith('/') ? next : role === 'shop' ? '/shop/profile' : '/shopper/profile')
+      navigate(typeof next === 'string' && next.startsWith('/')
+        ? next
+        : role === 'admin' ? '/admin' : role === 'shop' ? '/shop/profile' : '/shopper/profile')
     } catch (requestError) {
       setError(requestError.message || 'Sign-in failed. Please try again.')
     } finally {
@@ -203,7 +207,7 @@ export function SignInPage() {
     }
   }
 
-  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button></div><form className="form-stack" onSubmit={submit}><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 8 characters" required minLength={8} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><Link className="link-button" to="/forgot-password">Forgot password?</Link></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading || googleLoading || Boolean(demoLoading)}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form>{demoAuthEnabled ? <section className="local-demo-auth" aria-labelledby="local-demo-auth-title"><p className="local-demo-label" id="local-demo-auth-title">Local demo login</p><p className="local-demo-caption">Development-only accounts. No Google account or OAuth is used.</p><div className="local-demo-actions"><button className="button button--google button--full" type="button" onClick={() => continueWithLocalDemo('shopper')} disabled={loading || googleLoading || Boolean(demoLoading)}>{demoLoading === 'shopper' ? 'Signing in…' : 'Continue with Google as Shopper'}</button><button className="button button--google button--full" type="button" onClick={() => continueWithLocalDemo('shop')} disabled={loading || googleLoading || Boolean(demoLoading)}>{demoLoading === 'shop' ? 'Signing in…' : 'Continue with Google as Shop Owner'}</button></div></section> : GOOGLE_CLIENT_ID ? <div className="google-oauth-button" ref={googleButtonRef} aria-label="Continue with Google" /> : null}<p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
+  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch role-switch--three" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button><button className={role === 'admin' ? 'is-selected' : ''} type="button" onClick={() => setRole('admin')}>Admin</button></div><form className="form-stack" onSubmit={submit}><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 8 characters" required minLength={8} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><Link className="link-button" to="/forgot-password">Forgot password?</Link></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading || googleLoading || Boolean(demoLoading)}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form>{demoAuthEnabled && role !== 'admin' ? <section className="local-demo-auth" aria-labelledby="local-demo-auth-title"><p className="local-demo-label" id="local-demo-auth-title">Local demo login</p><p className="local-demo-caption">Development-only accounts. No Google account or OAuth is used.</p><div className="local-demo-actions"><button className="button button--google button--full" type="button" onClick={() => continueWithLocalDemo('shopper')} disabled={loading || googleLoading || Boolean(demoLoading)}>{demoLoading === 'shopper' ? 'Signing in…' : 'Continue with Google as Shopper'}</button><button className="button button--google button--full" type="button" onClick={() => continueWithLocalDemo('shop')} disabled={loading || googleLoading || Boolean(demoLoading)}>{demoLoading === 'shop' ? 'Signing in…' : 'Continue with Google as Shop Owner'}</button></div></section> : role === 'admin' ? null : GOOGLE_CLIENT_ID ? <div className="google-oauth-button" ref={googleButtonRef} aria-label="Continue with Google" /> : null}<p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
 }
 
 export function RegisterPage() {

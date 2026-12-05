@@ -68,6 +68,11 @@ List responses contain `items` and `pagination` (`page`, `limit`, `total`, `tota
 | `POST`                    | `/api/v1/assistant/chat`                                 | Authenticated       | Gemini-backed help, listing search, and allowed tools    |
 | `GET`, `POST`, `DELETE`   | `/api/v1/assistant/conversations...`                     | Authenticated        | Create, list, read, and delete own chat history          |
 | `POST`                    | `/api/v1/assistant/actions/:id/confirm`                  | Authenticated/owner  | Confirm a prepared reservation, issue report, or listing change |
+| `GET`                     | `/api/v1/admin/shops/pending`                            | Admin                | List shops awaiting verification                        |
+| `PATCH`                   | `/api/v1/admin/shops/:shopId/approve`                    | Admin                | Approve a pending shop                                  |
+| `PATCH`                   | `/api/v1/admin/shops/:shopId/reject`                     | Admin                | Reject a pending shop with a reason                     |
+| `GET`                     | `/api/v1/admin/users`                                    | Admin                | List non-deleted user accounts                          |
+| `GET`                     | `/api/v1/admin/reports`                                  | Admin                | List submitted issue reports                            |
 | `POST`                    | `/api/v1/internal/jobs/run`                             | `JOBS_CRON_SECRET`   | Trigger expiry/reminder jobs when worker is disabled    |
 
 Image uploads accept JPEG, PNG, WebP, or AVIF files up to 5 MB. The upload-URL
@@ -86,6 +91,14 @@ Collection codes are returned in full only in a shopper-owned reservation respon
 The access token is short-lived and stays in frontend memory. The refresh token is opaque, stored hashed in PostgreSQL, rotated on refresh, and sent in an HttpOnly cookie. Production must serve the API and frontend over HTTPS and configure a narrow `CORS_ORIGIN` allowlist. Email reset delivery, email verification, and Google token exchange need provider implementations before production use.
 
 The internal job endpoint requires an exact `Authorization: Bearer <JOBS_CRON_SECRET>` header. It is intended only for a trusted external scheduler when `RUN_BACKGROUND_WORKER=false`; do not expose the secret in a URL.
+
+Admin routes verify the access JWT and the user's current database role. Public
+registration creates only shopper or shop-owner accounts; admin accounts must
+be provisioned separately. Approve/reject actions only transition pending
+shops and are recorded in `AuditLog`. Rejection requests require a non-empty
+reason of at most 500 characters, which the shop owner can read in their
+profile. Public listing search and detail require a verified shop, an active
+unexpired listing, and available stock.
 
 ## LastBite assistant
 

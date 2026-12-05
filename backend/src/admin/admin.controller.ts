@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { UserRole } from '@prisma/client';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../shared/auth.types';
@@ -7,7 +8,7 @@ import { JwtAuthGuard } from '../shared/jwt-auth.guard';
 import { Roles } from '../shared/roles.decorator';
 import { RolesGuard } from '../shared/roles.guard';
 import { AdminService } from './admin.service';
-import { ShopVerificationDto } from './admin.dto';
+import { RejectShopDto, ShopVerificationDto } from './admin.dto';
 
 @ApiTags('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -21,7 +22,32 @@ export class AdminController {
     return this.admin.verificationQueue();
   }
 
+  @Get('shops/pending')
+  pendingShops() {
+    return this.admin.verificationQueue();
+  }
+
+  @Patch('shops/:shopId/approve')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  approveShop(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ) {
+    return this.admin.approveShop(user.id, shopId);
+  }
+
+  @Patch('shops/:shopId/reject')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  rejectShop(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Body() dto: RejectShopDto,
+  ) {
+    return this.admin.rejectShop(user.id, shopId, dto.reason);
+  }
+
   @Patch('shops/:shopId/verification')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   setVerification(
     @CurrentUser() user: AuthenticatedUser,
     @Param('shopId', ParseUUIDPipe) shopId: string,
@@ -32,11 +58,11 @@ export class AdminController {
 
   @Get('reports')
   reports() {
-    return this.admin.reportedListings();
+    return this.admin.reports();
   }
 
   @Get('users')
   users() {
-    return this.admin.userManagementStatus();
+    return this.admin.users();
   }
 }

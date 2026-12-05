@@ -398,6 +398,7 @@ export function ShopProfilePage() {
       <div className="shop-profile-header"><div className="shop-logo-control"><label className="shop-logo-upload"><input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={changeShopImage} disabled={uploadingImage} />{user?.logoUrl ? <img src={user.logoUrl} alt={`${shopName} shop image`} /> : <Store size={25} />}<span>{uploadingImage ? 'Uploading…' : 'Change photo'}</span></label>{user?.logoUrl && <button className="link-button" type="button" onClick={deleteShopImage} disabled={uploadingImage}>Remove</button>}</div><div><h2>{shopName}</h2><span><MapPin size={13} /> {address}</span></div>{!editing && <button className="button button--outline-dark button--small" onClick={() => setEditing(true)}>Edit profile</button>}</div>
       {editing ? <form className="shop-profile-form" onSubmit={save}><label>Shop name<input value={shopName} onChange={(event) => setShopName(event.target.value)} required /></label><label>Shop address<input value={address} onChange={(event) => setAddress(event.target.value)} required /></label><label>Opening hours<input value={hours} onChange={(event) => setHours(event.target.value)} required /></label><label>Pickup instructions<textarea rows="3" value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label><div className="profile-form-actions"><button type="submit" className="button button--green">Save changes <Check size={15} /></button><button type="button" className="button button--outline-dark" onClick={() => setEditing(false)}>Cancel</button></div></form> : <div className="shop-profile-details"><div><span>Owner</span><strong>{user?.ownerName || user?.name}</strong></div><div><span>Email</span><strong>{user?.email}</strong></div><div><span>Phone</span><strong>{user?.phone || 'Not added'}</strong></div><div><span>Opening hours</span><strong>{hours}</strong></div><div className="profile-full-row"><span>Pickup instructions</span><strong>{instructions}</strong></div></div>}
       {saved && <p className="success-inline"><Check size={15} /> Profile updates saved.</p>}
+      {user?.verificationStatus === 'REJECTED' && user?.verificationReason && <div className="shop-rejection-reason" role="note"><strong>Changes requested by LastBite</strong><p>{user.verificationReason}</p></div>}
     </section>
     <p className="notice-line"><Store size={16} />{user?.verificationStatus === 'VERIFIED' ? 'Your shop is verified and can publish public listings.' : 'Shop verification is reviewed separately from profile edits before listings can be published.'}</p>
     <div className="shop-profile-settings">
@@ -414,10 +415,6 @@ export function ShopProfilePage() {
       <PwaInstallSettings />
     </div>
   </>
-}
-
-export function AdminPlaceholderPage() {
-  return <main className="admin-placeholder"><Link className="admin-brand" to="/">LastBite.</Link><span className="sample-label"><i /> PLANNED AREA</span><h1>Platform tools are<br />still on the shelf.</h1><p>Shop verification, user management, and listing moderation are planned for a future admin workspace. No admin actions are available in this demo.</p><div className="admin-planned-list"><span><Check size={15} /> Shop verification queue</span><span><Check size={15} /> Listing moderation</span><span><Check size={15} /> Platform impact overview</span></div><Link className="button button--green" to="/">Back to LastBite <ArrowRight size={16} /></Link></main>
 }
 
 export function ShopImpactPage() {

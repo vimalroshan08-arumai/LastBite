@@ -123,6 +123,7 @@ model Shop {
   district           String?                @db.VarChar(100)
   category           String                 @db.VarChar(80)
   verificationStatus ShopVerificationStatus @default(PENDING)
+  rejectionReason    String?                @db.VarChar(500)
   latitude           Float?
   longitude          Float?
   deletedAt          DateTime?
