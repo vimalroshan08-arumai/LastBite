@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BadgeCheck, Clock3, LogOut, MapPin, ShieldCheck, Store } from 'lucide-react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { api } from '../api/client.js'
 import { useApp } from '../state/useApp.js'
@@ -89,7 +89,7 @@ export function AdminDashboardPage() {
   return (
     <div className="admin-console">
       <header className="admin-header">
-        <Link to="/" aria-label="LastBite home"><Brand /></Link>
+        <Brand />
         <nav className="admin-nav" aria-label="Admin navigation">
           <NavLink to="/admin" end><ShieldCheck size={17} aria-hidden="true" /> Shop verification</NavLink>
         </nav>

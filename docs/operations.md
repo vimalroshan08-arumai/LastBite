@@ -14,7 +14,7 @@
 
 - Use separate environments and managed Supabase PostgreSQL/Storage, Upstash Redis, and container registry.
 - Configure unique 32+ character `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `COLLECTION_CODE_KEY` in a secret manager. Keep JWT secrets different. Keep `SUPABASE_SECRET_KEY` backend-only.
-- Set `NODE_ENV=production`, `CORS_ORIGIN` to exact trusted HTTPS origins, and `STORAGE_PUBLIC_URL` to the public URL for the configured Supabase bucket.
+- Set `NODE_ENV=production`, `FRONTEND_URL` to the canonical frontend HTTPS origin, and `CORS_ORIGIN` to the exact trusted HTTPS origins including `FRONTEND_URL`. Set `STORAGE_PUBLIC_URL` to the public URL for the configured Supabase bucket.
 - Use TLS for the ALB and database/Redis connections where supported; keep Postgres, Redis, and tasks in private subnets.
 - Set up a real email provider for password reset and email verification, Google OAuth token verification if enabled, notification delivery, and a staffed shop-verification workflow.
 - Review privacy notice, terms, food handling/collection policies, retention, support contact, and incident ownership with the appropriate stakeholders.
@@ -83,6 +83,25 @@ sign in at `/sign-in?role=admin`, open `/admin`, review each pending shop's
 details, and approve or reject with a clear reason. Do not bulk-approve shops
 or change listing statuses to make them public.
 
+### Production admin-verification release checklist
+
+- Confirm the production Supabase project/ref and that the migration URL points to
+  that project before running any migration command.
+- Run `pnpm exec prisma migrate status` against the production environment and
+  verify whether `20261205130000_shop_rejection_reason` is pending.
+- Do not run `prisma migrate reset`. After release approval, apply pending changes
+  with `pnpm exec prisma migrate deploy`, then run `pnpm exec prisma generate`.
+- Provision the first admin through the controlled SQL promotion above; do not
+  add public admin registration or put administrator credentials in source.
+- Confirm Render has the private backend values listed below, including distinct
+  production database, Redis, JWT, collection-code, and Supabase credentials.
+- Confirm Vercel `VITE_API_BASE_URL` points to the production Render API origin;
+  it is public configuration and must not contain secrets.
+- Confirm Render `FRONTEND_URL` is the canonical HTTPS frontend origin and is
+  included exactly in HTTPS `CORS_ORIGIN`; do not use wildcard origins.
+- After rollout, verify `/health` and `/ready`, then complete an admin login and
+  one controlled shop approval/rejection smoke test.
+
 ## Vercel frontend and backend environments
 
 The Vite frontend can be deployed from the repository root to Vercel; `vercel.json`
@@ -113,7 +132,8 @@ Required private backend variables are `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`
 `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COLLECTION_CODE_KEY`,
 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`, and
 `STORAGE_PUBLIC_URL`. `SUPABASE_SERVICE_ROLE_KEY` remains a supported legacy
-alias. `CORS_ORIGIN` must be set for deployed frontend origins. See
+alias. `FRONTEND_URL` must be an HTTPS origin included in `CORS_ORIGIN`, which
+must list only the exact deployed frontend origins. See
 `backend/.env.example` for the complete local runtime options. `DIRECT_URL` is
 the Prisma migration connection, while the runtime uses `DATABASE_URL`.
 
