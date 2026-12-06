@@ -33,10 +33,12 @@ services:
       - key: JOBS_CRON_SECRET
         sync: false
       - key: AI_PROVIDER
-        value: groq
+        value: cloudflare
       - key: AI_MODEL
-        value: llama-3.3-70b-versatile
-      - key: GROQ_API_KEY
+        value: "@cf/zai-org/glm-4.7-flash"
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
         sync: false
       - key: SUPABASE_URL
         sync: false

@@ -81,7 +81,7 @@ See [API notes](./docs/api.md), [operations and deployment notes](./docs/operati
 
 ## LastBite assistant
 
-The floating assistant uses a backend-only Google Gemini adapter (`gemini-2.5-flash` by default), the existing listing/reservation/impact services, and a small curated help set. Configure `AI_PROVIDER`, `AI_MODEL`, `GEMINI_API_KEY`, `AI_MAX_TOKENS`, `AI_TEMPERATURE`, and `AI_MAX_REQUESTS_PER_USER` in `backend/.env`; never add an AI key to a `VITE_*` setting. Apply reviewed database migrations with `corepack pnpm exec prisma migrate deploy` before enabling the endpoint. Authenticated chat history is persisted and deletable; reservation cancellation and listing changes need explicit confirmation. See [assistant API and safety limits](./docs/api.md#lastbite-assistant).
+The floating assistant uses the backend-only Cloudflare Workers AI OpenAI-compatible API (`@cf/zai-org/glm-4.7-flash` by default), the existing listing/reservation/impact services, and a small curated help set. Configure `AI_PROVIDER=cloudflare`, `AI_MODEL`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `AI_MAX_TOKENS`, and `AI_MAX_REQUESTS_PER_USER` in `backend/.env`; never add the account token to source or a `VITE_*` setting. Apply reviewed database migrations with `corepack pnpm exec prisma migrate deploy` before enabling the endpoint. Authenticated chat history is persisted and deletable; reservation cancellation and listing changes need explicit confirmation. See [assistant API and safety limits](./docs/api.md#lastbite-assistant).
 
 ## Admin and shop verification
 

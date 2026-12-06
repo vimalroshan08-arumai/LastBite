@@ -7,7 +7,7 @@ import { AssistantService } from './assistant.service';
 import { AI_PROVIDER } from './ai-provider';
 import { ConfigService } from '@nestjs/config';
 import { GeminiProvider } from './gemini.provider';
-import { GroqProvider } from './groq.provider';
+import { CloudflareProvider } from './cloudflare.provider';
 
 @Module({
   imports: [ListingsModule, ReservationsModule, ImpactModule],
@@ -15,12 +15,12 @@ import { GroqProvider } from './groq.provider';
   providers: [
     AssistantService,
     GeminiProvider,
-    GroqProvider,
+    CloudflareProvider,
     {
       provide: AI_PROVIDER,
-      useFactory: (config: ConfigService, gemini: GeminiProvider, groq: GroqProvider) =>
-        config.get('AI_PROVIDER', 'gemini') === 'groq' ? groq : gemini,
-      inject: [ConfigService, GeminiProvider, GroqProvider],
+      useFactory: (config: ConfigService, gemini: GeminiProvider, cloudflare: CloudflareProvider) =>
+        config.get('AI_PROVIDER', 'gemini') === 'cloudflare' ? cloudflare : gemini,
+      inject: [ConfigService, GeminiProvider, CloudflareProvider],
     },
   ],
 })

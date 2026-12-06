@@ -160,35 +160,39 @@ unbounded CORS allowlist.
 
 ## 7. AI assistant (optional)
 
-The assistant provider is Google Gemini through the Google AI Studio API. The
-default `gemini-2.5-flash` model is selected for low-latency, lower-cost
-conversational responses and function calling. Model availability, pricing,
-and free quotas vary by account and can change; confirm current AI Studio
-limits before enabling it for a demo. Keep request tokens/rate limits modest.
+The assistant uses Cloudflare Workers AI through its OpenAI-compatible Chat
+Completions API with `@cf/zai-org/glm-4.7-flash`. Keep the account on
+Cloudflare's Free plan; do not enable paid billing or choose a paid model.
+Free-plan quotas and capacity can limit availability. These errors return a
+temporary-unavailable response, and requests are not automatically retried.
 The adapter is backend-only and selected behind the `AiProvider` interface.
 
-Set these in the Render environment (separately for Preview/Staging and
-Production), never in Vercel:
+Set these in the Render backend environment, separately for Preview/Staging
+and Production, never in Vercel:
 
-- `AI_PROVIDER=gemini`
-- `AI_MODEL=gemini-2.5-flash` (or another model enabled for your AI Studio key)
-- `GEMINI_API_KEY`: create a key in Google AI Studio and store it as a Render
-  secret; do not commit or log it.
+- `AI_PROVIDER=cloudflare`
+- `AI_MODEL=@cf/zai-org/glm-4.7-flash`
+- `CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account ID.
+- `CLOUDFLARE_API_TOKEN`: server-only token; keep it private and do not commit
+  or log it.
 - `AI_MAX_TOKENS=512`
-- `AI_TEMPERATURE=0.3`
-- `AI_MAX_REQUESTS_PER_USER=20` (requests per minute; anonymous users are
-  limited by IP using Redis).
+- `AI_MAX_REQUESTS_PER_USER=20` (requests per minute; Redis enforces this
+  authenticated-user limit).
+
+Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the Render dashboard:
+open the `lastbite-api` service, select **Environment**, then add each variable.
+Keep the token only in Render's backend environment and do not enter it in
+Vercel or a `VITE_*` variable.
 
 Apply the assistant tables before deploying the endpoint:
 `corepack pnpm exec prisma generate` and `corepack pnpm exec prisma migrate deploy` from `backend/`.
-Messages and limited live tool results are sent to Google Gemini; tell users
-not to provide credentials, payment data, or sensitive personal information.
+Messages and limited live tool results are sent to Cloudflare; tell users not
+to provide credentials, payment data, or sensitive personal information.
 Conversation history is retained in the app database until the user deletes
 it. Authenticated response metadata records provider token counts without
 storing provider secrets or prompt logs. Provider requests have a 25-second
 timeout and no automatic retries. The request limiter uses Redis (20 per minute
-by default, adjustable to at most 100); Gemini free quotas and prices may change,
-so monitor actual AI Studio usage and keep the output-token cap modest.
+by default, adjustable to at most 100); keep the output-token cap modest.
 
 The current integration supports public listing search, curated product help,
 owner-scoped shopper reservations and impact, confirmed reservation
@@ -196,9 +200,9 @@ creation/cancellation, shop-owned listing/reservation reads, confirmed shop
 listing draft/status changes, and confirmed reservation issue reports. It does
 **not** stream responses, create support tickets, provide human-agent handoff,
 implement admin/support-agent tools, or expose favorite, profile, and
-collection actions through chat. The
-assistant is unavailable until a Gemini key is configured; a missing key
-returns a clear configuration error rather than a mock answer.
+collection actions through chat. The assistant is unavailable until Cloudflare
+account credentials are configured; missing values return a clear configuration
+error rather than a mock answer.
 
 ## Environment checklist
 
@@ -207,7 +211,7 @@ returns a clear configuration error rather than a mock answer.
 - `VITE_API_BASE_URL`: the matching Render service origin for that environment.
 - Optional `VITE_GOOGLE_CLIENT_ID`: public OAuth client ID only; Google exchange
   is currently a backend placeholder.
-- Do not set `GEMINI_API_KEY` or other private AI credentials in Vercel.
+- Do not set `CLOUDFLARE_API_TOKEN` or other private AI credentials in Vercel.
 
 ### Render Preview/Staging and Production (private unless noted)
 
@@ -228,8 +232,9 @@ returns a clear configuration error rather than a mock answer.
 - Optional operational values: `ACCESS_TOKEN_SECONDS`, `REFRESH_TOKEN_DAYS`,
   `PASSWORD_RESET_MINUTES`, `MAX_UPLOAD_BYTES`, `IMPACT_CO2E_KG_PER_KG`,
   `RESERVATION_HOLD_MINUTES`.
-- Optional assistant values: `AI_PROVIDER`, `AI_MODEL`, `GEMINI_API_KEY`,
-  `AI_MAX_TOKENS`, `AI_TEMPERATURE`, `AI_MAX_REQUESTS_PER_USER`.
+- Assistant values: `AI_PROVIDER=cloudflare`,
+  `AI_MODEL=@cf/zai-org/glm-4.7-flash`, `CLOUDFLARE_ACCOUNT_ID`,
+  `CLOUDFLARE_API_TOKEN`, `AI_MAX_TOKENS`, `AI_MAX_REQUESTS_PER_USER`.
 
 For local development, copy `backend/.env.example` to ignored `backend/.env`
 and supply valid Supabase and Upstash credentials. Never commit actual `.env`
@@ -258,8 +263,8 @@ forward-compatible fix.
 
 ## Features not present or live-verified
 
-The assistant backend and chat interface are implemented, but no Gemini key or
-provider call has been live-verified. Shop and profile image upload routes are
+The assistant backend and chat interface are implemented, but no Cloudflare
+credentials or provider call have been live-verified. Shop and profile image upload routes are
 implemented, but application-level authenticated uploads require a successful
 database connection and have not been verified by this guide. There is still
 no support-ticket API, customer-support email delivery, or functional Google

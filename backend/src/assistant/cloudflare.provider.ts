@@ -18,15 +18,14 @@ function openAiSchema(schema: JsonSchema): Record<string, unknown> {
   };
 }
 
-function sanitizeProviderDiagnostic(message: string, apiKey: string): string {
+function sanitizeProviderDiagnostic(message: string, apiToken: string): string {
   return message
-    .replaceAll(apiKey, '[redacted]')
-    .replace(/gsk_[0-9A-Za-z]{20,}/g, '[redacted]')
+    .replaceAll(apiToken, '[redacted]')
     .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
     .slice(0, 400);
 }
 
-function toGroqMessages(contents: AiProviderContent[]) {
+function toCloudflareMessages(contents: AiProviderContent[]) {
   const messages: Array<Record<string, unknown>> = [];
   for (const item of contents) {
     if (item.role === 'model') {
@@ -36,7 +35,9 @@ function toGroqMessages(contents: AiProviderContent[]) {
         type: 'function',
         function: { name: part.functionCall!.name, arguments: JSON.stringify(part.functionCall!.args || {}) },
       }));
-      if (text || toolCalls.length) messages.push({ role: 'assistant', content: text || null, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) });
+      if (text || toolCalls.length) {
+        messages.push({ role: 'assistant', content: text || null, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) });
+      }
       continue;
     }
     for (const part of item.parts) {
@@ -56,46 +57,65 @@ function toGroqMessages(contents: AiProviderContent[]) {
 }
 
 @Injectable()
-export class GroqProvider implements AiProvider {
-  private readonly logger = new Logger(GroqProvider.name);
+export class CloudflareProvider implements AiProvider {
+  private readonly logger = new Logger(CloudflareProvider.name);
 
   constructor(private readonly config: ConfigService) {}
 
   async generate(contents: AiProviderContent[], systemInstruction: string): Promise<AiProviderResponse> {
-    const apiKey = this.config.get<string>('GROQ_API_KEY')?.trim();
-    if (!apiKey) throw new ServiceUnavailableException('The LastBite assistant is not configured yet.');
-    const model = this.config.get<string>('AI_MODEL', 'llama-3.3-70b-versatile');
+    const accountId = this.config.get<string>('CLOUDFLARE_ACCOUNT_ID')?.trim();
+    const apiToken = this.config.get<string>('CLOUDFLARE_API_TOKEN')?.trim();
+    if (!accountId || !apiToken) {
+      throw new ServiceUnavailableException('The LastBite assistant is not configured yet.');
+    }
+    const model = this.config.get<string>('AI_MODEL', '@cf/zai-org/glm-4.7-flash');
     const maxTokens = Math.max(64, Math.min(2048, Number(this.config.get('AI_MAX_TOKENS') || 512)));
     try {
-      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model,
-          messages: [{ role: 'system', content: systemInstruction }, ...toGroqMessages(contents)],
-          tools: TOOL_DECLARATIONS[0].functionDeclarations.map((tool) => ({
-            type: 'function',
-            function: {
-              name: tool.name,
-              description: tool.description,
-              parameters: openAiSchema(tool.parameters as JsonSchema),
-            },
-          })),
-          tool_choice: 'auto',
-          max_tokens: maxTokens,
-        }),
-        signal: AbortSignal.timeout(25_000),
-      });
+      const response = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1/chat/completions`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiToken}` },
+          body: JSON.stringify({
+            model,
+            messages: [{ role: 'system', content: systemInstruction }, ...toCloudflareMessages(contents)],
+            tools: TOOL_DECLARATIONS[0].functionDeclarations.map((tool) => ({
+              type: 'function',
+              function: {
+                name: tool.name,
+                description: tool.description,
+                parameters: openAiSchema(tool.parameters as JsonSchema),
+              },
+            })),
+            tool_choice: 'auto',
+            max_tokens: maxTokens,
+          }),
+          signal: AbortSignal.timeout(25_000),
+        },
+      );
       if (!response.ok) {
         const payload: unknown = await response.json().catch(() => undefined);
-        const error = typeof payload === 'object' && payload !== null && 'error' in payload ? payload.error : undefined;
-        const message = typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
-          ? sanitizeProviderDiagnostic(error.message, apiKey)
+        const error = typeof payload === 'object' && payload !== null && 'error' in payload
+          ? payload.error
           : undefined;
-        const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
-          ? error.code.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48)
+        const errors = typeof payload === 'object' && payload !== null && 'errors' in payload
+          && Array.isArray(payload.errors)
+          ? payload.errors
+          : [];
+        const providerError = typeof error === 'object' && error !== null
+          ? error
+          : errors.find((item: unknown) => typeof item === 'object' && item !== null);
+        const message = typeof providerError === 'object' && providerError !== null
+          && 'message' in providerError && typeof providerError.message === 'string'
+          ? sanitizeProviderDiagnostic(providerError.message, apiToken)
           : undefined;
-        this.logger.warn(`Groq API returned HTTP ${response.status}` + (code ? ` (${code})` : '') + (message ? `: ${message}` : ''));
+        const code = typeof providerError === 'object' && providerError !== null
+          && 'code' in providerError && (typeof providerError.code === 'string' || typeof providerError.code === 'number')
+          ? String(providerError.code).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48)
+          : undefined;
+        this.logger.warn(`Cloudflare Workers AI returned HTTP ${response.status}`
+          + (code ? ` (${code})` : '')
+          + (message ? `: ${message}` : ''));
         throw new ServiceUnavailableException(UNAVAILABLE_MESSAGE);
       }
       const result = await response.json() as {
@@ -112,7 +132,7 @@ export class GroqProvider implements AiProvider {
           if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('Invalid tool arguments');
           args = parsed as Record<string, unknown>;
         } catch {
-          this.logger.warn('Groq returned invalid tool arguments.');
+          this.logger.warn('Cloudflare Workers AI returned invalid tool arguments.');
           throw new ServiceUnavailableException(UNAVAILABLE_MESSAGE);
         }
         parts.push({ functionCall: { id: tool.id, name: tool.function.name, args } });
@@ -127,7 +147,7 @@ export class GroqProvider implements AiProvider {
       };
     } catch (error) {
       if (error instanceof ServiceUnavailableException) throw error;
-      this.logger.error(`Groq request failed (${error instanceof Error ? error.name : 'UnknownError'}).`);
+      this.logger.error(`Cloudflare Workers AI request failed (${error instanceof Error ? error.name : 'UnknownError'}).`);
       throw new ServiceUnavailableException(UNAVAILABLE_MESSAGE);
     }
   }

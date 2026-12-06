@@ -87,6 +87,22 @@ describe('AssistantService', () => {
     expect(prisma.assistantConversation.create).not.toHaveBeenCalled();
   });
 
+  it('rejects removed or unsupported provider selections before calling the provider', async () => {
+    const provider = { generate: jest.fn() };
+    const { service, prisma } = createService(provider, { AI_PROVIDER: 'unsupported-provider' });
+    const shopper = {
+      id: 'shopper-id',
+      role: UserRole.SHOPPER,
+      email: 'shopper@example.test',
+      displayName: 'Shopper',
+    };
+
+    await expect(service.chat(shopper, { message: 'Help' }))
+      .rejects.toMatchObject({ status: 503 });
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(prisma.assistantConversation.create).not.toHaveBeenCalled();
+  });
+
   it('limits chat requests by authenticated user in Redis', async () => {
     const provider = {
       generate: jest.fn().mockResolvedValue({

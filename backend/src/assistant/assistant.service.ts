@@ -89,7 +89,7 @@ export class AssistantService {
       throw new BadRequestException('Message is too long.');
     }
     await this.enforceRateLimit(user.id);
-    if (!['gemini', 'groq'].includes(this.config.get('AI_PROVIDER', 'gemini') || '')) {
+    if (!['gemini', 'cloudflare'].includes(this.config.get('AI_PROVIDER', 'gemini') || '')) {
       throw new ServiceUnavailableException('The configured AI provider is not supported.');
     }
     const conversation = dto.conversationId
