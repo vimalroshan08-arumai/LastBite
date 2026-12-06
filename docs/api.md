@@ -69,6 +69,7 @@ List responses contain `items` and `pagination` (`page`, `limit`, `total`, `tota
 | `GET`, `POST`, `DELETE`   | `/api/v1/assistant/conversations...`                     | Authenticated        | Create, list, read, and delete own chat history          |
 | `POST`                    | `/api/v1/assistant/actions/:id/confirm`                  | Authenticated/owner  | Confirm a prepared reservation, issue report, or listing change |
 | `GET`                     | `/api/v1/admin/shops/pending`                            | Admin                | List shops awaiting verification                        |
+| `GET`                     | `/api/v1/admin/analytics`                                | Admin                | Aggregated marketplace operations and impact metrics    |
 | `PATCH`                   | `/api/v1/admin/shops/:shopId/approve`                    | Admin                | Approve a pending shop                                  |
 | `PATCH`                   | `/api/v1/admin/shops/:shopId/reject`                     | Admin                | Reject a pending shop with a reason                     |
 | `GET`                     | `/api/v1/admin/users`                                    | Admin                | List non-deleted user accounts                          |
@@ -99,6 +100,19 @@ shops and are recorded in `AuditLog`. Rejection requests require a non-empty
 reason of at most 500 characters, which the shop owner can read in their
 profile. Public listing search and detail require a verified shop, an active
 unexpired listing, and available stock.
+
+`GET /api/v1/admin/analytics` accepts optional `from` and `to` ISO dates
+(inclusive, UTC; default is the latest 30 calendar days; maximum 366 days), plus
+`shop`, `listing`, and `status` filters. Summary cards and trend charts remain
+marketplace-wide; shop/listing/status filters narrow the reservation and shop
+tables. Reservation creation uses `createdAt`, completed pickups use
+`collectedAt`, cancellations use `cancelledAt`, and expired reservations use
+their final `updatedAt`. Estimated order value is the sum of stored reservation
+totals for completed pickups in the selected period; it is not processed or
+verified payment revenue. Food rescued and CO₂e use existing `ImpactRecord`
+estimates. Listing views, failed reservation attempts, favorite removals, and
+historical listing status transitions are not retained, so the endpoint marks
+those metrics unavailable rather than inferring them.
 
 ## LastBite assistant
 

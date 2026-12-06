@@ -32,6 +32,16 @@ and only pending shops can be decided. Rejection reasons are visible to the
 shop owner. Only verified shops can publish, and shoppers only receive active,
 unexpired listings with remaining stock.
 
+The admin overview aggregates the existing users, shops, listings,
+reservations, favorites, impact records, and audit logs; it adds no analytics
+table or migration. The date range is inclusive UTC dates. Reservation counts
+are attributed to their lifecycle timestamps, and estimated order value sums
+completed reservation totals for pickups in range—cash is collected at pickup,
+not through LastBite. Food rescue and CO₂e are the existing stored estimates.
+The current schema does not retain listing views, failed reservation attempts,
+favorite removals, or every listing status transition. These are shown as
+untracked/not historically available, not as zero.
+
 For a local development admin, set `NODE_ENV=development`,
 `SEED_DEMO_DATA=true`, and `SEED_ADMIN=true` in the ignored
 `backend/.env`; provide `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at

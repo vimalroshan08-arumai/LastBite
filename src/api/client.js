@@ -183,6 +183,7 @@ export const api = {
     deleteShopLogo: () => apiRequest('/shops/me/logo', { method: 'DELETE' }),
   },
   admin: {
+    analytics: (params) => apiRequest(`/admin/analytics${queryString(params)}`),
     pendingShops: () => apiRequest('/admin/shops/pending'),
     approveShop: (shopId) => apiRequest(`/admin/shops/${encodeURIComponent(shopId)}/approve`, { method: 'PATCH' }),
     rejectShop: (shopId, reason) => apiRequest(`/admin/shops/${encodeURIComponent(shopId)}/reject`, {

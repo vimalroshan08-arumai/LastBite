@@ -9,6 +9,105 @@ describe('AdminService shop verification', () => {
   const adminId = '20d1186a-7284-46da-9c2a-aec791f4db10';
   const shopId = '7d1f6ccb-ceb8-4805-86aa-8d0794582037';
 
+  it('aggregates admin metrics and limits date-sensitive totals to the selected period', async () => {
+    const day = new Date('2026-12-02T00:00:00.000Z');
+    const prisma = {
+      user: { count: jest.fn().mockResolvedValueOnce(12).mockResolvedValueOnce(4) },
+      foodListing: {
+        count: jest.fn().mockResolvedValueOnce(8).mockResolvedValueOnce(2).mockResolvedValueOnce(4),
+        groupBy: jest.fn().mockResolvedValue([{ status: 'ACTIVE', _count: { _all: 5 } }]),
+      },
+      shop: {
+        count: jest.fn().mockResolvedValue(3),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      reservation: {
+        groupBy: jest.fn(),
+        count: jest.fn()
+          .mockResolvedValueOnce(8)
+          .mockResolvedValueOnce(2)
+          .mockResolvedValueOnce(1)
+          .mockResolvedValueOnce(1),
+        aggregate: jest.fn().mockResolvedValue({ _sum: { totalPrice: 1250 } }),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      impactRecord: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { foodWeightKg: 4.5, co2eAvoidedKg: 2.79 } }),
+      },
+      favorite: { count: jest.fn().mockResolvedValue(6) },
+      auditLog: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn()
+        .mockResolvedValueOnce([{ day, count: 8 }])
+        .mockResolvedValueOnce([{ day, count: 2 }])
+        .mockResolvedValueOnce([{ day, total: 1250 }]),
+    };
+    const moduleRef = await Test.createTestingModule({
+      providers: [AdminService, { provide: PrismaService, useValue: prisma }],
+    }).compile();
+
+    try {
+      const result = await moduleRef.get(AdminService).analytics({
+        from: '2026-12-01',
+        to: '2026-12-03',
+        shop: ' Central ',
+        listing: ' Bread ',
+        status: 'COLLECTED',
+      });
+      expect(result.period).toEqual({ from: '2026-12-01', to: '2026-12-03' });
+      expect(result.summary).toMatchObject({
+        shoppers: 12,
+        shopAccounts: 4,
+        activeListings: 8,
+        listingsNearingExpiry: 2,
+        shopsAwaitingVerification: 3,
+        reservations: { created: 8, completed: 2, cancelled: 1, expired: 1 },
+        completedPickups: 2,
+        foodRescuedKg: 4.5,
+        co2eAvoidedKg: 2.79,
+        estimatedOrderValue: 1250,
+        favoritesAdded: 6,
+      });
+      expect(result.listingOperations).toMatchObject({
+        createdInPeriod: 5,
+        lastUpdatedInPeriod: 4,
+        currentStatuses: { ACTIVE: 5 },
+      });
+      expect(result.trends).toHaveLength(3);
+      expect(result.trends[1]).toMatchObject({
+        date: '2026-12-02',
+        reservations: 8,
+        completedPickups: 2,
+        estimatedOrderValue: 1250,
+      });
+      expect(result.shopperActivity.listingViews).toBeNull();
+      expect(prisma.impactRecord.aggregate).toHaveBeenCalledWith(expect.objectContaining({
+        where: { createdAt: { gte: new Date('2026-12-01T00:00:00.000Z'), lt: new Date('2026-12-04T00:00:00.000Z') } },
+      }));
+      expect(prisma.reservation.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({
+          status: 'COLLECTED',
+          shop: { is: { name: { contains: 'Central', mode: 'insensitive' } } },
+          items: { some: { listingName: { contains: 'Bread', mode: 'insensitive' } } },
+        }),
+      }));
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('rejects incomplete or excessively large analytics date ranges', async () => {
+    const moduleRef = await Test.createTestingModule({
+      providers: [AdminService, { provide: PrismaService, useValue: {} }],
+    }).compile();
+    try {
+      const service = moduleRef.get(AdminService);
+      await expect(service.analytics({ from: '2026-12-01' })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.analytics({ from: '2025-01-01', to: '2026-12-31' })).rejects.toBeInstanceOf(BadRequestException);
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
   it('returns pending shops with owner email, logo and opening hours', async () => {
     const prisma = {
       shop: {

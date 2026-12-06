@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { UserRole } from '@prisma/client';
 import { ApiTags } from '@nestjs/swagger';
@@ -8,7 +8,7 @@ import { JwtAuthGuard } from '../shared/jwt-auth.guard';
 import { Roles } from '../shared/roles.decorator';
 import { RolesGuard } from '../shared/roles.guard';
 import { AdminService } from './admin.service';
-import { RejectShopDto, ShopVerificationDto } from './admin.dto';
+import { AdminAnalyticsQueryDto, RejectShopDto, ShopVerificationDto } from './admin.dto';
 
 @ApiTags('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -20,6 +20,11 @@ export class AdminController {
   @Get('verification-queue')
   verificationQueue() {
     return this.admin.verificationQueue();
+  }
+
+  @Get('analytics')
+  analytics(@Query() query: AdminAnalyticsQueryDto) {
+    return this.admin.analytics(query);
   }
 
   @Get('shops/pending')

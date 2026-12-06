@@ -33,6 +33,7 @@ describe('AdminController authorization', () => {
     },
   };
   const admin = {
+    analytics: jest.fn().mockResolvedValue({ summary: {} }),
     verificationQueue: jest.fn().mockResolvedValue([]),
     approveShop: jest.fn().mockResolvedValue({ id: SHOP_ID, verificationStatus: 'VERIFIED' }),
     rejectShop: jest.fn().mockResolvedValue({ id: SHOP_ID, verificationStatus: 'REJECTED' }),
@@ -77,6 +78,10 @@ describe('AdminController authorization', () => {
       .set('Authorization', authorization)
       .expect(200);
     await request(app.getHttpServer())
+      .get('/api/v1/admin/analytics?from=2026-12-01&to=2026-12-07')
+      .set('Authorization', authorization)
+      .expect(200);
+    await request(app.getHttpServer())
       .patch(`/api/v1/admin/shops/${SHOP_ID}/approve`)
       .set('Authorization', authorization)
       .expect(200);
@@ -94,6 +99,7 @@ describe('AdminController authorization', () => {
       .set('Authorization', authorization)
       .expect(200);
     expect(admin.verificationQueue).toHaveBeenCalled();
+    expect(admin.analytics).toHaveBeenCalledWith({ from: '2026-12-01', to: '2026-12-07' });
     expect(admin.approveShop).toHaveBeenCalledWith('admin-id', SHOP_ID);
     expect(admin.rejectShop).toHaveBeenCalledWith('admin-id', SHOP_ID, 'Missing shop license');
   });
@@ -105,12 +111,17 @@ describe('AdminController authorization', () => {
       .set('Authorization', authorization)
       .expect(403);
     await request(app.getHttpServer())
+      .get('/api/v1/admin/analytics')
+      .set('Authorization', authorization)
+      .expect(403);
+    await request(app.getHttpServer())
       .patch(`/api/v1/admin/shops/${SHOP_ID}/approve`)
       .set('Authorization', authorization)
       .expect(403);
   });
 
   it('requires authentication and rejects an invalid JWT', async () => {
+    await request(app.getHttpServer()).get('/api/v1/admin/analytics').expect(401);
     await request(app.getHttpServer()).get('/api/v1/admin/users').expect(401);
     await request(app.getHttpServer())
       .get('/api/v1/admin/reports')

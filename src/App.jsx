@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { AppProvider } from './state/AppContext.jsx'
@@ -37,8 +38,9 @@ import {
   ShopOrdersPage,
   ShopProfilePage,
 } from './pages/ShopPages.jsx'
-import { AdminDashboardPage } from './pages/AdminPage.jsx'
 import './App.css'
+
+const AdminDashboardPage = lazy(() => import('./pages/AdminPage.jsx').then(({ AdminDashboardPage }) => ({ default: AdminDashboardPage })))
 
 function App() {
   return (
@@ -113,7 +115,11 @@ function AdminGuard() {
   if (!ready) return <div className="chart-loading">Connecting to LastBite…</div>
   if (!user) return <Navigate to="/sign-in?role=admin" replace state={{ from: location.pathname }} />
   if (user.role !== 'admin') return <Navigate to={user.role === 'shop' ? '/shop' : '/shopper'} replace />
-  return <AdminDashboardPage />
+  return (
+    <Suspense fallback={<div className="chart-loading" role="status">Loading admin workspace…</div>}>
+      <AdminDashboardPage />
+    </Suspense>
+  )
 }
 
 function OnboardingGuard() {
