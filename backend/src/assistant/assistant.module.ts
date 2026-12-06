@@ -5,7 +5,9 @@ import { ReservationsModule } from '../reservations/reservations.module';
 import { AssistantController } from './assistant.controller';
 import { AssistantService } from './assistant.service';
 import { AI_PROVIDER } from './ai-provider';
+import { ConfigService } from '@nestjs/config';
 import { GeminiProvider } from './gemini.provider';
+import { GroqProvider } from './groq.provider';
 
 @Module({
   imports: [ListingsModule, ReservationsModule, ImpactModule],
@@ -13,7 +15,13 @@ import { GeminiProvider } from './gemini.provider';
   providers: [
     AssistantService,
     GeminiProvider,
-    { provide: AI_PROVIDER, useExisting: GeminiProvider },
+    GroqProvider,
+    {
+      provide: AI_PROVIDER,
+      useFactory: (config: ConfigService, gemini: GeminiProvider, groq: GroqProvider) =>
+        config.get('AI_PROVIDER', 'gemini') === 'groq' ? groq : gemini,
+      inject: [ConfigService, GeminiProvider, GroqProvider],
+    },
   ],
 })
 export class AssistantModule {}

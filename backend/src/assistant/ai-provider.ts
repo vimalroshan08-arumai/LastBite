@@ -1,7 +1,7 @@
 export type AiProviderPart = {
   text?: string;
-  functionCall?: { name: string; args?: Record<string, unknown> };
-  functionResponse?: { name: string; response: Record<string, unknown> };
+  functionCall?: { id?: string; name: string; args?: Record<string, unknown> };
+  functionResponse?: { id?: string; name: string; response: Record<string, unknown> };
 };
 
 export type AiProviderContent = { role: 'user' | 'model'; parts: AiProviderPart[] };

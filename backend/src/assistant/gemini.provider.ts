@@ -14,7 +14,7 @@ function sanitizeProviderDiagnostic(message: string, apiKey: string): string {
     .slice(0, 400);
 }
 
-const TOOL_DECLARATIONS = [{
+export const TOOL_DECLARATIONS = [{
   functionDeclarations: [
     {
       name: 'search_public_listings',

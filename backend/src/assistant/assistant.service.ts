@@ -89,7 +89,7 @@ export class AssistantService {
       throw new BadRequestException('Message is too long.');
     }
     await this.enforceRateLimit(user.id);
-    if (this.config.get('AI_PROVIDER', 'gemini') !== 'gemini') {
+    if (!['gemini', 'groq'].includes(this.config.get('AI_PROVIDER', 'gemini') || '')) {
       throw new ServiceUnavailableException('The configured AI provider is not supported.');
     }
     const conversation = dto.conversationId
@@ -143,7 +143,7 @@ export class AssistantService {
           pendingAction = (result as { pendingAction: typeof pendingAction }).pendingAction;
         }
         functionResponses.push({
-          functionResponse: { name: call.name, response: { result } },
+          functionResponse: { id: call.id, name: call.name, response: { result } },
         });
       }
       contents.push({ role: 'user', parts: functionResponses });
