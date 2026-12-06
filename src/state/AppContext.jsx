@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, clearAccessToken, setAccessToken, uploadFile } from '../api/client.js'
 import { AppContext } from './appContext.js'
-
-function frontendRole(role) {
-  return role === 'ADMIN' ? 'admin' : role === 'SHOP_OWNER' ? 'shop' : 'shopper'
-}
+import { frontendRole } from './roles.js'
 
 function normalizeProfile(sessionUser, profile, role) {
   if (role === 'shop') {

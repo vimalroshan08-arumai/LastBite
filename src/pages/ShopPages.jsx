@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowRight, BadgePercent, Check, Clock3, Eye, Leaf, MapPin, PackageCheck, Plus, Search, Settings, ShoppingBag, Store, Trash2, TriangleAlert } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -7,6 +7,7 @@ import { DEFAULT_CITY, DEFAULT_SHOP, DEFAULT_SHOP_AREA } from '../data/mockData.
 import { formatINR } from '../utils/currency.js'
 import { validateImageFile } from '../utils/imageFile.js'
 import { PwaInstallSettings } from '../pwa/PwaInstall.jsx'
+import { runExclusive } from '../utils/runExclusive.js'
 
 const Area = lazy(() => import('recharts').then((module) => ({ default: module.Area })))
 const AreaChart = lazy(() => import('recharts').then((module) => ({ default: module.AreaChart })))
@@ -109,6 +110,7 @@ export function ListingFormPage() {
   const [imageFile, setImageFile] = useState(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const submitting = useRef(false)
   const [today] = useState(() => localDateValue(new Date()))
   const navigate = useNavigate()
   const discount = originalPrice && price ? Math.max(0, Math.round((1 - Number(price) / Number(originalPrice)) * 100)) : 0
@@ -149,16 +151,15 @@ export function ListingFormPage() {
         ? 'DRAFT'
         : existing?.statusCode === 'PAUSED' ? 'PAUSED' : 'ACTIVE',
     }
-    setSaving(true)
     try {
-      if (imageFile) listing.images = [await uploadListingImage(imageFile)]
-      await saveListing(listing, existing?.id)
-      toast.success(asDraft ? 'Draft saved.' : 'Listing published.')
-      navigate('/shop/listings')
+      await runExclusive(submitting, setSaving, async () => {
+        if (imageFile) listing.images = [await uploadListingImage(imageFile)]
+        await saveListing(listing, existing?.id)
+        toast.success(asDraft ? 'Draft saved.' : existing ? 'Listing updated.' : 'Listing published.')
+        navigate('/shop/listings')
+      })
     } catch (requestError) {
       setError(requestError.message || 'Listing could not be saved.')
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -178,7 +179,7 @@ export function ListingFormPage() {
       <div><span className="section-eyebrow">Share your surplus</span><h1>{existing ? 'Edit listing' : 'Create a listing'}</h1><p>Give neighbors the details they need to collect with confidence.</p></div>
       <span className="sample-label"><i /> {user?.verificationStatus === 'VERIFIED' ? 'VERIFIED SHOP' : 'DRAFT ONLY'}</span>
     </div>
-    <form className="listing-form-layout" onSubmit={(event) => submit(event)}>
+    <form className="listing-form-layout" onSubmit={(event) => submit(event)} aria-busy={saving}>
       <div className="listing-form-main">
         <section className="form-section">
           <h2>Food details</h2>
@@ -213,9 +214,9 @@ export function ListingFormPage() {
         </section>
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="listing-form-actions">
-          <button className="button button--green" type="submit" disabled={saving}>{saving ? 'Saving…' : existing ? 'Save changes' : 'Publish listing'} {!saving && <ArrowRight size={16} />}</button>
-          <button className="button button--outline-dark" type="button" disabled={saving} onClick={(event) => submit(event, true)}>Save as draft</button>
-          <button className="link-button" type="button" onClick={() => navigate('/shop/listings')}>Cancel</button>
+          <button className="button button--green" type="submit" disabled={saving} aria-busy={saving}>{saving ? 'Saving listing…' : existing ? 'Save changes' : 'Publish listing'} {!saving && <ArrowRight size={16} />}</button>
+          <button className="button button--outline-dark" type="button" disabled={saving} aria-busy={saving} onClick={(event) => submit(event, true)}>{saving ? 'Saving draft…' : 'Save as draft'}</button>
+          <button className="link-button" type="button" disabled={saving} onClick={() => navigate('/shop/listings')}>Cancel</button>
         </div>
       </div>
       <aside className="listing-preview">

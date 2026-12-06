@@ -8,6 +8,7 @@ import { CATEGORIES, DEFAULT_CITY, TAMIL_NADU_DISTRICTS } from '../data/mockData
 import { BrowsePage, ListingDetailPage } from './ShopperPages.jsx'
 import { GOOGLE_CLIENT_ID, loadGoogleIdentityServices } from '../utils/googleOAuth.js'
 import { isLocalDemoAuthEnabled } from '../utils/demoAuth.js'
+import { runExclusive } from '../utils/runExclusive.js'
 
 const heroImage = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=2200&q=88'
 
@@ -176,20 +177,17 @@ export function SignInPage() {
     const password = String(form.get('password') || '')
     if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 8) return setError('Invalid email or password. Use a valid email and at least 8 password characters.')
     const remember = form.get('remember') === 'on'
-    submitting.current = true
-    setLoading(true)
     try {
-      await login({ email, password, remember, role })
-      toast.success('Welcome back.')
-      const next = location.state?.from
-      navigate(typeof next === 'string' && next.startsWith('/')
-        ? next
-        : role === 'admin' ? '/admin' : role === 'shop' ? '/shop/profile' : '/shopper/profile')
+      await runExclusive(submitting, setLoading, async () => {
+        await login({ email, password, remember, role })
+        toast.success('Welcome back.')
+        const next = location.state?.from
+        navigate(typeof next === 'string' && next.startsWith('/')
+          ? next
+          : role === 'admin' ? '/admin' : role === 'shop' ? '/shop/profile' : '/shopper/profile')
+      })
     } catch (requestError) {
       setError(requestError.message || 'Sign-in failed. Please try again.')
-    } finally {
-      submitting.current = false
-      setLoading(false)
     }
   }
 
@@ -207,7 +205,7 @@ export function SignInPage() {
     }
   }
 
-  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch role-switch--three" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button><button className={role === 'admin' ? 'is-selected' : ''} type="button" onClick={() => setRole('admin')}>Admin</button></div><form className="form-stack" onSubmit={submit}><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 8 characters" required minLength={8} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><Link className="link-button" to="/forgot-password">Forgot password?</Link></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading || googleLoading || Boolean(demoLoading)}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form>{demoAuthEnabled && role !== 'admin' ? <section className="local-demo-auth" aria-labelledby="local-demo-auth-title"><p className="local-demo-label" id="local-demo-auth-title">Local demo login</p><p className="local-demo-caption">Development-only accounts. No Google account or OAuth is used.</p><div className="local-demo-actions"><button className="button button--google button--full" type="button" onClick={() => continueWithLocalDemo('shopper')} disabled={loading || googleLoading || Boolean(demoLoading)}>{demoLoading === 'shopper' ? 'Signing in…' : 'Continue with Google as Shopper'}</button><button className="button button--google button--full" type="button" onClick={() => continueWithLocalDemo('shop')} disabled={loading || googleLoading || Boolean(demoLoading)}>{demoLoading === 'shop' ? 'Signing in…' : 'Continue with Google as Shop Owner'}</button></div></section> : role === 'admin' ? null : GOOGLE_CLIENT_ID ? <div className="google-oauth-button" ref={googleButtonRef} aria-label="Continue with Google" /> : null}<p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
+  return <AuthFrame title="Welcome back." subtitle="Sign in to pick up where you left off."><div className="role-switch role-switch--three" role="group" aria-label="Account type"><button className={role === 'shopper' ? 'is-selected' : ''} type="button" onClick={() => setRole('shopper')}>Shopper</button><button className={role === 'shop' ? 'is-selected' : ''} type="button" onClick={() => setRole('shop')}>Shop</button><button className={role === 'admin' ? 'is-selected' : ''} type="button" onClick={() => setRole('admin')}>Admin</button></div><form className="form-stack" onSubmit={submit} aria-busy={loading}><label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="At least 8 characters" required minLength={8} /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><div className="form-meta"><label className="check-label"><input type="checkbox" name="remember" /> Remember me</label><Link className="link-button" to="/forgot-password">Forgot password?</Link></div>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading || googleLoading || Boolean(demoLoading)} aria-busy={loading}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={16} />}</button></form>{demoAuthEnabled && role !== 'admin' ? <section className="local-demo-auth" aria-labelledby="local-demo-auth-title"><p className="local-demo-label" id="local-demo-auth-title">Local demo login</p><p className="local-demo-caption">Development-only accounts. No Google account or OAuth is used.</p><div className="local-demo-actions"><button className="button button--google button--full" type="button" onClick={() => continueWithLocalDemo('shopper')} disabled={loading || googleLoading || Boolean(demoLoading)}>{demoLoading === 'shopper' ? 'Signing in…' : 'Continue with Google as Shopper'}</button><button className="button button--google button--full" type="button" onClick={() => continueWithLocalDemo('shop')} disabled={loading || googleLoading || Boolean(demoLoading)}>{demoLoading === 'shop' ? 'Signing in…' : 'Continue with Google as Shop Owner'}</button></div></section> : role === 'admin' ? null : GOOGLE_CLIENT_ID ? <div className="google-oauth-button" ref={googleButtonRef} aria-label="Continue with Google" /> : null}<p className="auth-switch">New to LastBite? <Link to="/get-started">Create an account</Link></p></AuthFrame>
 }
 
 export function RegisterPage() {
@@ -233,21 +231,18 @@ export function RegisterPage() {
     if (data.password !== data.confirmPassword) return setError('Those passwords don’t match yet.')
     if (!/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/.test(data.password)) return setError('Use at least 8 characters, including a letter and a number.')
     if (!data.terms) return setError('Please accept the terms to continue.')
-    submitting.current = true
-    setLoading(true)
     try {
-      await register({ ...data, role })
-      toast.success('Your account has been created.')
-      navigate(`/onboarding/${role}`)
+      await runExclusive(submitting, setLoading, async () => {
+        await register({ ...data, role })
+        toast.success('Your account has been created.')
+        navigate(`/onboarding/${role}`)
+      })
     } catch (requestError) {
       setError(requestError.message || 'Account creation failed. Please try again.')
-    } finally {
-      submitting.current = false
-      setLoading(false)
     }
   }
 
-  return <AuthFrame title={isShop ? 'Open your shop.' : 'Join the good find.'} subtitle={isShop ? 'Set up your shop account to start sharing surplus.' : 'Create an account and find something good nearby.'} wide><form className="form-stack register-form" onSubmit={submit} noValidate><div className="form-grid">{isShop && <label>Shop name<input name="shopName" required placeholder="Your shop name" autoComplete="organization" /></label>}<label>{isShop ? 'Owner name' : 'Full name'}<input name={isShop ? 'ownerName' : 'fullName'} required autoComplete="name" placeholder="Your name" /></label><label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label><label>Phone number<input name="phone" type="tel" required autoComplete="tel" placeholder="(555) 000-0000" /></label>{isShop ? <><label>Shop address<input name="address" required autoComplete="street-address" placeholder="Street and neighborhood" /></label><DistrictSelect label="City" name="city" /><label>Shop category<select name="category" required defaultValue=""><option value="" disabled>Choose a category</option><option>Bakery</option><option>Grocery</option><option>Cafe</option><option>Restaurant</option><option>Farm shop</option><option>Other</option></select></label></> : <DistrictSelect label="City or district" name="city" />}<label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><label>Confirm password<input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" placeholder="Enter it again" /></label></div>{isShop && <p className="notice-line"><Store size={16} /> Shop accounts begin pending verification. A verified shop can publish public listings.</p>}<label className="check-label terms-check"><input type="checkbox" name="terms" /> I agree to the <Link to="/legal/terms">Terms</Link> and <Link to="/legal/privacy">Privacy Policy</Link>.</label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading}>{loading ? 'Creating account…' : `Create ${isShop ? 'shop ' : ''}account`} {!loading && <ArrowRight size={16} />}</button></form><p className="auth-switch">Already have an account? <Link to={`/sign-in?role=${role}`}>Sign in</Link></p></AuthFrame>
+  return <AuthFrame title={isShop ? 'Open your shop.' : 'Join the good find.'} subtitle={isShop ? 'Set up your shop account to start sharing surplus.' : 'Create an account and find something good nearby.'} wide><form className="form-stack register-form" onSubmit={submit} noValidate aria-busy={loading}><div className="form-grid">{isShop && <label>Shop name<input name="shopName" required placeholder="Your shop name" autoComplete="organization" /></label>}<label>{isShop ? 'Owner name' : 'Full name'}<input name={isShop ? 'ownerName' : 'fullName'} required autoComplete="name" placeholder="Your name" /></label><label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label><label>Phone number<input name="phone" type="tel" required autoComplete="tel" placeholder="(555) 000-0000" /></label>{isShop ? <><label>Shop address<input name="address" required autoComplete="street-address" placeholder="Street and neighborhood" /></label><DistrictSelect label="City" name="city" /><label>Shop category<select name="category" required defaultValue=""><option value="" disabled>Choose a category</option><option>Bakery</option><option>Grocery</option><option>Cafe</option><option>Restaurant</option><option>Farm shop</option><option>Other</option></select></label></> : <DistrictSelect label="City or district" name="city" />}<label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><label>Confirm password<input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" placeholder="Enter it again" /></label></div>{isShop && <p className="notice-line"><Store size={16} /> Shop accounts begin pending verification. A verified shop can publish public listings.</p>}<label className="check-label terms-check"><input type="checkbox" name="terms" /> I agree to the <Link to="/legal/terms">Terms</Link> and <Link to="/legal/privacy">Privacy Policy</Link>.</label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading} aria-busy={loading}>{loading ? 'Creating account…' : `Create ${isShop ? 'shop ' : ''}account`} {!loading && <ArrowRight size={16} />}</button></form><p className="auth-switch">Already have an account? <Link to={`/sign-in?role=${role}`}>Sign in</Link></p></AuthFrame>
 }
 
 export function ForgotPasswordPage() {

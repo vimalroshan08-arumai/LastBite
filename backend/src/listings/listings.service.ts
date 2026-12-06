@@ -201,6 +201,9 @@ export class ListingsService {
     const values = this.validateInput(dto, status, existing);
     await this.validateImages(user.id, shop.id, dto.images);
     const { category: categoryName, ...listingValues } = values;
+    const pickupScheduleChanged = values.pickupDate.getTime() !== existing.pickupDate.getTime()
+      || values.pickupStartAt.getTime() !== existing.pickupStartAt.getTime()
+      || values.pickupEndAt.getTime() !== existing.pickupEndAt.getTime();
     const category = await this.prisma.listingCategory.upsert({
       where: { name: categoryName },
       create: { name: categoryName },
@@ -229,16 +232,37 @@ export class ListingsService {
             : {}),
         },
       });
-      if (
-        dto.pickupStartAt
-        || dto.pickupEndAt
-        || dto.pickupDate
-      ) {
+      if (pickupScheduleChanged) {
         await tx.pickupSlot.updateMany({
           where: { shopId: shop.id, listingId: id, active: true },
           data: { active: false },
         });
         if (status === ListingStatus.ACTIVE) {
+          await tx.pickupSlot.create({
+            data: {
+              shopId: shop.id,
+              listingId: id,
+              startsAt: values.pickupStartAt,
+              endsAt: values.pickupEndAt,
+              capacity: values.availableQuantity,
+            },
+          });
+        }
+      } else if (status === ListingStatus.ACTIVE) {
+        const futureSlots = await tx.pickupSlot.findMany({
+          where: {
+            shopId: shop.id,
+            listingId: id,
+            active: true,
+            startsAt: { gt: new Date() },
+          },
+          select: { startsAt: true, endsAt: true },
+        });
+        const hasValidFutureSlot = futureSlots.some((slot) => (
+          slot.endsAt > slot.startsAt
+          && slot.endsAt <= values.expiresAt
+        ));
+        if (!hasValidFutureSlot) {
           await tx.pickupSlot.create({
             data: {
               shopId: shop.id,
@@ -279,16 +303,31 @@ export class ListingsService {
     ) {
       throw new BadRequestException('An expired or unavailable listing cannot be published.');
     }
+    if (
+      dto.status === ListingStatus.ACTIVE
+      && (
+        listing.pickupStartAt <= new Date()
+        || listing.pickupEndAt <= listing.pickupStartAt
+        || listing.pickupEndAt > listing.expiresAt
+      )
+    ) {
+      throw new BadRequestException('Set a valid future pickup window before publishing.');
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.foodListing.update({
         where: { id },
         data: { status: dto.status },
       });
       if (dto.status === ListingStatus.ACTIVE) {
-        const slot = await tx.pickupSlot.findFirst({
-          where: { listingId: id, active: true, startsAt: { gt: new Date() } },
+        const futureSlots = await tx.pickupSlot.findMany({
+          where: { shopId: shop.id, listingId: id, active: true, startsAt: { gt: new Date() } },
+          select: { startsAt: true, endsAt: true },
         });
-        if (!slot) {
+        const hasValidFutureSlot = futureSlots.some((slot) => (
+          slot.endsAt > slot.startsAt
+          && slot.endsAt <= listing.expiresAt
+        ));
+        if (!hasValidFutureSlot) {
           await tx.pickupSlot.create({
             data: {
               shopId: shop.id,
@@ -423,13 +462,19 @@ export class ListingsService {
       pickupStartAt: record.pickupStartAt,
       pickupEndAt: record.pickupEndAt,
       pickupWindow: `${formatDate(record.pickupStartAt)}, ${formatTime(record.pickupStartAt)}–${formatTime(record.pickupEndAt)}`,
-      pickupSlots: record.pickupSlots.map((slot) => ({
-        id: slot.id,
-        startsAt: slot.startsAt,
-        endsAt: slot.endsAt,
-        available: Math.max(0, slot.capacity - slot.reservedCount),
-        label: `${formatDate(slot.startsAt)}, ${formatTime(slot.startsAt)}–${formatTime(slot.endsAt)}`,
-      })),
+      pickupSlots: record.pickupSlots
+        .filter((slot) => (
+          slot.shopId === shop.id
+          && slot.endsAt > slot.startsAt
+          && slot.endsAt <= record.expiresAt
+        ))
+        .map((slot) => ({
+          id: slot.id,
+          startsAt: slot.startsAt,
+          endsAt: slot.endsAt,
+          available: Math.max(0, slot.capacity - slot.reservedCount),
+          label: `${formatDate(slot.startsAt)}, ${formatTime(slot.startsAt)}–${formatTime(slot.endsAt)}`,
+        })),
       description: record.description,
       ingredients: record.ingredients,
       allergens: record.allergens,
@@ -492,6 +537,7 @@ export class ListingsService {
       if (!(quantity > 0)) throw new BadRequestException('Quantity must be greater than zero.');
       if (!(expiresAt > now)) throw new BadRequestException('Expiry must be in the future.');
       if (!(pickupStartAt < pickupEndAt)) throw new BadRequestException('Pickup end must be after the start.');
+      if (!(pickupStartAt > now)) throw new BadRequestException('Pickup must start in the future.');
       if (pickupEndAt > expiresAt) throw new BadRequestException('Pickup cannot end after expiry.');
     }
     for (const image of dto.images ?? []) {

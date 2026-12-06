@@ -1,11 +1,6 @@
-import 'reflect-metadata';
-import { Test } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../prisma/prisma.service';
-import { StorageService } from '../storage/storage.service';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ListingsService } from './listings.service';
-import { ListingQueryDto } from './listing.dto';
-import { NotFoundException } from '@nestjs/common';
+import { CreateListingDto, ListingQueryDto } from './listing.dto';
 
 function listingRecord(id: string, latitude: number, longitude: number) {
   const pickupStartAt = new Date(Date.now() + 60 * 60_000);
@@ -44,6 +39,14 @@ function listingRecord(id: string, latitude: number, longitude: number) {
   };
 }
 
+function createService(prisma: object) {
+  return new ListingsService(
+    prisma as never,
+    { publicUrl: jest.fn() } as never,
+    { get: jest.fn() } as never,
+  );
+}
+
 describe('ListingsService.list', () => {
   it('filters and paginates results by distance from the supplied shopper location', async () => {
     const records = [
@@ -57,15 +60,6 @@ describe('ListingsService.list', () => {
       },
       $transaction: jest.fn().mockImplementation((queries: Promise<unknown>[]) => Promise.all(queries)),
     };
-    const moduleRef = await Test.createTestingModule({
-      providers: [
-        ListingsService,
-        { provide: PrismaService, useValue: prisma },
-        { provide: StorageService, useValue: { publicUrl: jest.fn() } },
-        { provide: ConfigService, useValue: { get: jest.fn() } },
-      ],
-    }).compile();
-    const service = moduleRef.get(ListingsService);
     const query = Object.assign(new ListingQueryDto(), {
       latitude: 11,
       longitude: 76,
@@ -74,7 +68,7 @@ describe('ListingsService.list', () => {
       limit: 1,
     });
 
-    const result = await service.list(query);
+    const result = await createService(prisma).list(query);
 
     expect(result.items.map((item) => item.id)).toEqual(['nearby']);
     expect(result.items[0].distance).toBeLessThan(1);
@@ -87,7 +81,6 @@ describe('ListingsService.list', () => {
       expiresAt: { gt: expect.any(Date) },
       shop: { verificationStatus: 'VERIFIED', deletedAt: null },
     });
-    await moduleRef.close();
   });
 
   it('hides an active listing when all available quantity is reserved', async () => {
@@ -97,27 +90,202 @@ describe('ListingsService.list', () => {
     const prisma = {
       foodListing: { findFirst: jest.fn().mockResolvedValue(unavailable) },
     };
-    const moduleRef = await Test.createTestingModule({
-      providers: [
-        ListingsService,
-        { provide: PrismaService, useValue: prisma },
-        { provide: StorageService, useValue: { publicUrl: jest.fn() } },
-        { provide: ConfigService, useValue: { get: jest.fn() } },
-      ],
-    }).compile();
 
-    try {
-      await expect(moduleRef.get(ListingsService).findOne('unavailable'))
-        .rejects.toBeInstanceOf(NotFoundException);
-      expect(prisma.foodListing.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-        where: expect.objectContaining({
-          status: 'ACTIVE',
-          expiresAt: { gt: expect.any(Date) },
-          shop: { verificationStatus: 'VERIFIED', deletedAt: null },
-        }),
-      }));
-    } finally {
-      await moduleRef.close();
-    }
+    await expect(createService(prisma).findOne('unavailable'))
+      .rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.foodListing.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        status: 'ACTIVE',
+        expiresAt: { gt: expect.any(Date) },
+        shop: { verificationStatus: 'VERIFIED', deletedAt: null },
+      }),
+    }));
+  });
+
+  it('returns only future active pickup slots belonging to the listing shop', async () => {
+    const listing = {
+      ...listingRecord('linked-listing', 11, 76),
+      pickupSlots: [{
+        id: 'foreign-slot',
+        shopId: 'another-shop',
+        listingId: 'linked-listing',
+        startsAt: new Date(Date.now() + 60 * 60_000),
+        endsAt: new Date(Date.now() + 2 * 60 * 60_000),
+        capacity: 4,
+        reservedCount: 0,
+      }],
+    };
+    const prisma = {
+      foodListing: { findFirst: jest.fn().mockResolvedValue(listing) },
+    };
+
+    const result = await createService(prisma).findOne(listing.id);
+
+    expect(result.pickupSlots).toEqual([]);
+    expect(prisma.foodListing.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      include: expect.objectContaining({
+        pickupSlots: {
+          where: { active: true, startsAt: { gt: expect.any(Date) } },
+          orderBy: { startsAt: 'asc' },
+        },
+      }),
+    }));
+  });
+});
+
+function updateFixture() {
+  const userId = 'owner-id';
+  const shopId = 'shop-id';
+  const listingId = 'listing-id';
+  const pickupStartAt = new Date(Date.now() + 2 * 60 * 60_000);
+  const pickupEndAt = new Date(Date.now() + 3 * 60 * 60_000);
+  const pickupDate = new Date(pickupStartAt);
+  pickupDate.setUTCHours(0, 0, 0, 0);
+  const existing = {
+    id: listingId,
+    shopId,
+    name: 'Fresh bread',
+    description: 'Today’s bread',
+    originalPrice: 300,
+    discountedPrice: 150,
+    availableQuantity: 3,
+    reservedQuantity: 0,
+    expiresAt: new Date(Date.now() + 8 * 60 * 60_000),
+    pickupDate,
+    pickupStartAt,
+    pickupEndAt,
+    ingredients: '',
+    allergens: '',
+    storageInstructions: '',
+    collectionInstructions: '',
+    estimatedWeightKg: 0.5,
+    status: 'ACTIVE',
+    category: { id: 'category-id', name: 'Bakery' },
+    images: [],
+  };
+  const dto = Object.assign(new CreateListingDto(), {
+    name: existing.name,
+    description: existing.description,
+    category: existing.category.name,
+    originalPrice: existing.originalPrice,
+    discountedPrice: existing.discountedPrice,
+    quantity: existing.availableQuantity,
+    expiresAt: existing.expiresAt.toISOString(),
+    pickupDate: pickupDate.toISOString(),
+    pickupStartAt: pickupStartAt.toISOString(),
+    pickupEndAt: pickupEndAt.toISOString(),
+    status: 'ACTIVE',
+  });
+  const serializedRecord = {
+    ...existing,
+    shop: {
+      id: shopId,
+      userId,
+      name: 'Local Bakery',
+      address: 'Central, Coimbatore',
+      city: 'Coimbatore',
+      district: 'Coimbatore',
+      latitude: null,
+      longitude: null,
+      profile: null,
+    },
+    pickupSlots: [],
+    images: [],
+  };
+  const pickupSlot = {
+    findMany: jest.fn().mockResolvedValue([{ startsAt: pickupStartAt, endsAt: pickupEndAt }]),
+    updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    create: jest.fn().mockResolvedValue({ id: 'new-slot-id' }),
+  };
+  const tx = {
+    foodListing: { update: jest.fn().mockResolvedValue({}) },
+    pickupSlot,
+  };
+  const prisma = {
+    shop: { findUnique: jest.fn().mockResolvedValue({ id: shopId, verificationStatus: 'VERIFIED' }) },
+    foodListing: {
+      findFirst: jest.fn()
+        .mockResolvedValueOnce(existing)
+        .mockResolvedValueOnce(serializedRecord),
+    },
+    listingCategory: { upsert: jest.fn().mockResolvedValue({ id: 'category-id' }) },
+    $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) => callback(tx)),
+  };
+  return { service: createService(prisma), prisma, tx, pickupSlot, userId, listingId, existing, dto };
+}
+
+describe('ListingsService.update pickup windows', () => {
+  it('preserves the owner’s existing future window when the schedule is unchanged', async () => {
+    const { service, prisma, pickupSlot, userId, listingId, dto } = updateFixture();
+
+    await service.update({ id: userId, role: 'SHOP_OWNER' } as never, listingId, dto);
+
+    expect(prisma.foodListing.findFirst).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      where: { id: listingId, shopId: 'shop-id', deletedAt: null },
+    }));
+    expect(pickupSlot.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        shopId: 'shop-id',
+        listingId,
+        active: true,
+        startsAt: { gt: expect.any(Date) },
+      }),
+    }));
+    expect(pickupSlot.updateMany).not.toHaveBeenCalled();
+    expect(pickupSlot.create).not.toHaveBeenCalled();
+  });
+
+  it('replaces its future window when the owner changes the pickup schedule', async () => {
+    const { service, pickupSlot, userId, listingId, dto, existing } = updateFixture();
+    dto.pickupStartAt = new Date(existing.pickupStartAt.getTime() + 30 * 60_000).toISOString();
+    dto.pickupEndAt = new Date(existing.pickupEndAt.getTime() + 30 * 60_000).toISOString();
+
+    await service.update({ id: userId, role: 'SHOP_OWNER' } as never, listingId, dto);
+
+    expect(pickupSlot.updateMany).toHaveBeenCalledWith({
+      where: { shopId: 'shop-id', listingId, active: true },
+      data: { active: false },
+    });
+    expect(pickupSlot.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        shopId: 'shop-id',
+        listingId,
+        startsAt: new Date(dto.pickupStartAt),
+        endsAt: new Date(dto.pickupEndAt),
+      }),
+    });
+  });
+
+  it('recreates a missing future window for an unchanged active listing', async () => {
+    const { service, pickupSlot, userId, listingId, dto } = updateFixture();
+    pickupSlot.findMany.mockResolvedValue([]);
+
+    await service.update({ id: userId, role: 'SHOP_OWNER' } as never, listingId, dto);
+
+    expect(pickupSlot.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ shopId: 'shop-id', listingId }),
+    });
+    expect(pickupSlot.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not edit a listing owned by another shop', async () => {
+    const { service, prisma, tx, userId, listingId, dto } = updateFixture();
+    prisma.shop.findUnique.mockResolvedValue({ id: 'different-shop-id', verificationStatus: 'VERIFIED' });
+    prisma.foodListing.findFirst.mockReset().mockResolvedValue(null);
+
+    await expect(service.update({ id: userId, role: 'SHOP_OWNER' } as never, listingId, dto))
+      .rejects.toBeInstanceOf(NotFoundException);
+    expect(tx.foodListing.update).not.toHaveBeenCalled();
+    expect(tx.pickupSlot.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects publishing a pickup window that has already started', async () => {
+    const { service, userId, listingId, dto } = updateFixture();
+    dto.pickupStartAt = new Date(Date.now() - 60_000).toISOString();
+    dto.pickupEndAt = new Date(Date.now() + 60 * 60_000).toISOString();
+    dto.expiresAt = new Date(Date.now() + 2 * 60 * 60_000).toISOString();
+
+    await expect(service.update({ id: userId, role: 'SHOP_OWNER' } as never, listingId, dto))
+      .rejects.toBeInstanceOf(BadRequestException);
   });
 });

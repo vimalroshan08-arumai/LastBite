@@ -25,7 +25,7 @@ const shopNav = [
 export function WorkspaceGuard({ role }) {
   const { user, ready } = useApp()
   const location = useLocation()
-  if (!ready) return <div className="chart-loading">Connecting to LastBite…</div>
+  if (!ready) return <div className="chart-loading" role="status" aria-live="polite" aria-busy="true">Loading your {role === 'shop' ? 'shop' : 'shopper'} workspace…</div>
   if (!user) return <Navigate to={`/sign-in?role=${role}`} replace state={{ from: location.pathname }} />
   if (user.role !== role) return <Navigate to={user.role === 'shop' ? '/shop' : '/shopper'} replace />
   return <WorkspaceLayout role={role} />

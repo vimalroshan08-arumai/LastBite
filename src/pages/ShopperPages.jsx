@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowLeft, ArrowRight, BadgePercent, Check, Clock3, Grid2X2, Heart, Info, Leaf, List, MapPin, Minus, Navigation, PackageCheck, Plus, Search, Share2, ShoppingBag, SlidersHorizontal, Store, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -8,6 +8,7 @@ import { CATEGORIES, DEFAULT_CITY, DEFAULT_DISTRICT, DEFAULT_RADIUS_KM } from '.
 import { formatINR } from '../utils/currency.js'
 import { validateImageFile } from '../utils/imageFile.js'
 import { PwaInstallSettings } from '../pwa/PwaInstall.jsx'
+import { runExclusive } from '../utils/runExclusive.js'
 
 const Area = lazy(() => import('recharts').then((module) => ({ default: module.Area })))
 const AreaChart = lazy(() => import('recharts').then((module) => ({ default: module.AreaChart })))
@@ -54,12 +55,15 @@ export function BrowsePage() {
   const longitude = browserLocation?.longitude ?? user?.longitude
   const locationAvailable = Number.isFinite(latitude) && Number.isFinite(longitude)
   const [results, setResults] = useState(listings)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
     let active = true
     const timer = window.setTimeout(async () => {
       setLoading(true)
+      setLoadError('')
       try {
         const found = await searchListings({
           q: query || undefined,
@@ -74,7 +78,7 @@ export function BrowsePage() {
         })
         if (active) setResults(found)
       } catch (error) {
-        if (active) toast.error(error.message || 'Listings could not be loaded.')
+        if (active) setLoadError(error.message || 'Listings could not be loaded.')
       } finally {
         if (active) setLoading(false)
       }
@@ -83,7 +87,7 @@ export function BrowsePage() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [searchListings, query, category, district, priceMax, distance, expiresSoon, sort, locationAvailable, latitude, longitude])
+  }, [searchListings, query, category, district, priceMax, distance, expiresSoon, sort, locationAvailable, latitude, longitude, retry])
 
   const visible = useMemo(() => {
     let result = results.filter((listing) => listing.status === 'Active' && listing.quantity > 0)
@@ -141,7 +145,7 @@ export function BrowsePage() {
     <div className="page-welcome browse-welcome"><div><span className="section-eyebrow">{district === 'All Tamil Nadu' ? 'Tamil Nadu' : `${district}, Tamil Nadu`} · {district === 'All Tamil Nadu' ? 'all districts' : locationAvailable ? `${distance} km radius` : 'location not set'}</span><h1>Browse the rescue shelf</h1><p>Good food, ready for a new home today.</p></div><span className="sample-label"><i /> LIVE LISTINGS</span></div>
     <div className="browse-search-row"><label className="browse-search"><Search size={18} /><input value={query} onChange={(event) => updateParam('q', event.target.value)} placeholder="Search food, shop, or category" aria-label="Search listings" />{query && <button aria-label="Clear search" onClick={() => updateParam('q', '')}><X size={16} /></button>}</label><label className="district-select"><MapPin size={15} /><select aria-label="District" value={district} onChange={(event) => updateParam('district', event.target.value === DEFAULT_DISTRICT ? '' : event.target.value)}><option value={DEFAULT_DISTRICT}>{DEFAULT_DISTRICT}</option>{districts.filter((item) => item !== DEFAULT_DISTRICT).map((item) => <option key={item} value={item}>{item}</option>)}<option value="All Tamil Nadu">All Tamil Nadu</option></select></label><button className="button button--filter" onClick={() => setMobileFiltersOpen(true)}><SlidersHorizontal size={16} /> Filters</button></div>
     <div className="browse-categories" role="group" aria-label="Food categories">{CATEGORIES.map((item) => <button key={item} className={item === category ? 'category-tab is-active' : 'category-tab'} onClick={() => updateParam('category', item === 'All food' ? '' : item)}>{item}</button>)}</div>
-    <div className="browse-layout"><aside className="filter-sidebar"><FilterPanel distance={distance} setDistance={setDistance} locationAvailable={locationAvailable} locationPending={locationPending} onUseLocation={requestBrowseLocation} priceMax={priceMax} setPriceMax={setPriceMax} expiresSoon={expiresSoon} setExpiresSoon={setExpiresSoon} clearFilters={clearFilters} /></aside><section className="browse-results"><div className="results-heading"><span><strong>{visible.length}</strong> good finds{loading ? ' · Updating…' : ''}</span><div className="results-controls"><label>Sort by <select value={sort} onChange={(event) => changeSort(event.target.value)}><option>Recommended</option><option>Nearest first</option><option>Price: low to high</option><option>Expiring soon</option></select></label><div className="view-toggle" aria-label="Display mode"><button className={view === 'grid' ? 'is-active' : ''} aria-label="Grid view" onClick={() => setView('grid')}><Grid2X2 size={16} /></button><button className={view === 'list' ? 'is-active' : ''} aria-label="List view" onClick={() => setView('list')}><List size={17} /></button></div></div></div>{visible.length ? <div className={view === 'grid' ? 'listing-grid' : 'listing-list'}>{visible.map((listing) => <ListingCard key={listing.id} listing={listing} list={view === 'list'} />)}</div> : <EmptyState title="No good finds with those filters" text="Try adjusting a filter or clearing them to see more nearby food." action="Clear filters" onClick={clearFilters} />}</section></div>
+    <div className="browse-layout"><aside className="filter-sidebar"><FilterPanel distance={distance} setDistance={setDistance} locationAvailable={locationAvailable} locationPending={locationPending} onUseLocation={requestBrowseLocation} priceMax={priceMax} setPriceMax={setPriceMax} expiresSoon={expiresSoon} setExpiresSoon={setExpiresSoon} clearFilters={clearFilters} /></aside><section className="browse-results" aria-busy={loading}><div className="results-heading"><span aria-live="polite"><strong>{visible.length}</strong> good finds{loading ? ' · Updating…' : ''}</span><div className="results-controls"><label>Sort by <select value={sort} onChange={(event) => changeSort(event.target.value)}><option>Recommended</option><option>Nearest first</option><option>Price: low to high</option><option>Expiring soon</option></select></label><div className="view-toggle" aria-label="Display mode"><button className={view === 'grid' ? 'is-active' : ''} aria-label="Grid view" onClick={() => setView('grid')}><Grid2X2 size={16} /></button><button className={view === 'list' ? 'is-active' : ''} aria-label="List view" onClick={() => setView('list')}><List size={17} /></button></div></div></div>{loadError && <div role="alert" className="form-error">{loadError} <button type="button" className="link-button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>}{loading && !results.length ? <div className="chart-loading" role="status" aria-live="polite" aria-busy="true">Loading listings…</div> : visible.length ? <div className={view === 'grid' ? 'listing-grid' : 'listing-list'}>{visible.map((listing) => <ListingCard key={listing.id} listing={listing} list={view === 'list'} />)}</div> : loading ? <div className="chart-loading" role="status" aria-live="polite" aria-busy="true">Updating listings…</div> : loadError ? <button className="button button--outline-dark" type="button" onClick={() => setRetry((value) => value + 1)}>Retry loading listings</button> : <EmptyState title="No good finds with those filters" text="Try adjusting a filter or clearing them to see more nearby food." action="Clear filters" onClick={clearFilters} />}</section></div>
     {mobileFiltersOpen && <div className="drawer-backdrop" role="presentation" onClick={() => setMobileFiltersOpen(false)}><aside className="filter-drawer" role="dialog" aria-modal="true" aria-label="Food filters" onClick={(event) => event.stopPropagation()}><div className="drawer-heading"><strong>Filters</strong><button className="icon-button" aria-label="Close filters" onClick={() => setMobileFiltersOpen(false)}><X size={19} /></button></div><FilterPanel distance={distance} setDistance={setDistance} locationAvailable={locationAvailable} locationPending={locationPending} onUseLocation={requestBrowseLocation} priceMax={priceMax} setPriceMax={setPriceMax} expiresSoon={expiresSoon} setExpiresSoon={setExpiresSoon} clearFilters={clearFilters} /><button className="button button--green button--full" onClick={() => setMobileFiltersOpen(false)}>Show {visible.length} finds <ArrowRight size={16} /></button></aside></div>}
   </>
 }
@@ -196,37 +200,69 @@ export function ReservationPage() {
   const [quantity, setQuantity] = useState(1)
   const [pickupSlot, setPickupSlot] = useState('')
   const [error, setError] = useState('')
-  const [loadError, setLoadError] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [availabilityAttempt, setAvailabilityAttempt] = useState(0)
+  const [availability, setAvailability] = useState(null)
+  const submitting = useRef(false)
   const slots = listing?.pickupSlots || []
-  const selectedPickupSlot = pickupSlot || slots[0]?.id || ''
+  const hasCurrentAvailability = availability?.listingId === listingId
+    && availability?.attempt === availabilityAttempt
+  const loadingListing = !hasCurrentAvailability
+    || availability.status === 'loading'
+  const loadError = hasCurrentAvailability && availability.status === 'error'
+    ? availability.error
+    : null
+  const selectedPickupSlot = slots.find((slot) => slot.id === pickupSlot && slot.available > 0)?.id
+    || slots.find((slot) => slot.available > 0)?.id
+    || ''
   useEffect(() => {
-    if (listing) return
     let active = true
     loadListing(listingId)
+      .then((freshListing) => {
+        if (active) {
+          setPickupSlot(freshListing.pickupSlots?.find((slot) => slot.available > 0)?.id || '')
+          setAvailability({ listingId, attempt: availabilityAttempt, status: 'ready' })
+        }
+      })
       .catch((requestError) => {
-        if (active) setLoadError({ listingId, status: requestError.status, message: requestError.message || 'Listing could not be loaded.' })
+        if (active) {
+          setAvailability({
+            listingId,
+            attempt: availabilityAttempt,
+            status: 'error',
+            error: {
+              listingId,
+              status: requestError.status,
+              message: requestError.message || 'Listing could not be loaded.',
+            },
+          })
+        }
       })
     return () => { active = false }
-  }, [listing, listingId, loadListing])
-  if (!listing) return loadError?.listingId === listingId ? <EmptyState title={loadError.status === 404 ? 'This listing has moved on' : 'This listing could not be loaded'} text={loadError.message} action="Browse the rescue shelf" to="/shopper/browse" /> : <div className="chart-loading">Loading pickup options…</div>
+  }, [listingId, loadListing, availabilityAttempt])
+  if (loadingListing) return <div className="chart-loading" role="status" aria-live="polite" aria-busy="true">Checking pickup availability…</div>
+  if (loadError?.listingId === listingId) {
+    return loadError.status === 404
+      ? <EmptyState title="This listing has moved on" text={loadError.message} action="Browse the rescue shelf" to="/shopper/browse" />
+      : <EmptyState title="Pickup availability could not be checked" text={loadError.message} action="Try again" onClick={() => setAvailabilityAttempt((value) => value + 1)} />
+  }
+  if (!listing) return <EmptyState title="This listing could not be loaded" text="Return to the rescue shelf and try again." action="Browse the rescue shelf" to="/shopper/browse" />
 
   async function confirmReservation() {
     if (!selectedPickupSlot) return setError('Choose a pickup window before confirming.')
     setError('')
-    setSaving(true)
     try {
-      const order = await createReservation(listing.id, selectedPickupSlot, quantity)
-      navigate('/shopper/reservation-success', { state: { order } })
-      toast.success('Your good find is reserved.')
+      await runExclusive(submitting, setSaving, async () => {
+        const order = await createReservation(listing.id, selectedPickupSlot, quantity)
+        navigate('/shopper/reservation-success', { state: { order } })
+        toast.success('Your good find is reserved.')
+      })
     } catch (requestError) {
       setError(requestError.message || 'This reservation could not be completed.')
-    } finally {
-      setSaving(false)
     }
   }
 
-  return <div className="reservation-page"><Link className="back-link" to={`/shopper/listing/${listing.id}`}><ArrowLeft size={15} /> Back to listing</Link><div className="reservation-layout"><section className="reservation-main"><span className="section-eyebrow">One last step</span><h1>Reserve your good find.</h1><p className="reservation-lede">Choose a pickup window and quantity. The shop will have it ready for you.</p><div className="reservation-item"><img src={listing.image} alt="" /><div><span>{listing.shopName}</span><strong>{listing.name}</strong><small><MapPin size={13} /> {listing.shopArea}, {listing.district}, Tamil Nadu</small></div></div><fieldset className="pickup-slots"><legend>Choose a pickup window</legend>{slots.filter((slot) => slot.available > 0).map((slot) => <label key={slot.id} className={selectedPickupSlot === slot.id ? 'pickup-slot is-selected' : 'pickup-slot'}><input type="radio" name="pickup" value={slot.id} checked={selectedPickupSlot === slot.id} onChange={() => { setPickupSlot(slot.id); setError('') }} /><span className="radio-mark" /><span><strong>{slot.label}</strong><small>{slot.available} pickup place{slot.available === 1 ? '' : 's'} available</small></span><Check size={17} /></label>)}</fieldset>{!slots.some((slot) => slot.available > 0) && <p className="form-error" role="status">No pickup windows are available for this listing.</p>}{error && <p className="form-error" role="alert">{error}</p>}<div className="reservation-expiry"><Clock3 size={16} /><span>Your reservation will be held for <strong>20 minutes</strong> after confirmation.</span></div></section><aside className="reservation-summary"><div className="summary-heading"><strong>Reservation summary</strong><span>Pay at pickup</span></div><div className="summary-listing"><span>{listing.name}</span><strong>{formatINR(listing.price * quantity)}</strong></div><div className="quantity-control"><span>Quantity</span><div><button aria-label="Decrease quantity" disabled={quantity <= 1} onClick={() => setQuantity(Math.max(1, quantity - 1))}><Minus size={14} /></button><strong>{quantity}</strong><button aria-label="Increase quantity" disabled={quantity >= listing.quantity} onClick={() => setQuantity(Math.min(listing.quantity, quantity + 1))}><Plus size={14} /></button></div></div><div className="summary-savings"><span>You save</span><strong>{formatINR((listing.originalPrice - listing.price) * quantity)}</strong></div><div className="summary-total"><span>Total</span><strong>{formatINR(listing.price * quantity)}</strong></div><button className="button button--green button--full" onClick={confirmReservation} disabled={saving || !slots.some((slot) => slot.available > 0)}>{saving ? 'Reserving…' : 'Confirm reservation'} {!saving && <ArrowRight size={16} />}</button><p className="summary-terms">No payment is taken through LastBite. Pay the shop when you collect.</p></aside></div></div>
+  return <div className="reservation-page" aria-busy={saving}><Link className="back-link" to={`/shopper/listing/${listing.id}`}><ArrowLeft size={15} /> Back to listing</Link><div className="reservation-layout"><section className="reservation-main"><span className="section-eyebrow">One last step</span><h1>Reserve your good find.</h1><p className="reservation-lede">Choose a pickup window and quantity. The shop will have it ready for you.</p><div className="reservation-item"><img src={listing.image} alt="" /><div><span>{listing.shopName}</span><strong>{listing.name}</strong><small><MapPin size={13} /> {listing.shopArea}, {listing.district}, Tamil Nadu</small></div></div><fieldset className="pickup-slots"><legend>Choose a pickup window</legend>{slots.filter((slot) => slot.available > 0).map((slot) => <label key={slot.id} className={selectedPickupSlot === slot.id ? 'pickup-slot is-selected' : 'pickup-slot'}><input type="radio" name="pickup" value={slot.id} checked={selectedPickupSlot === slot.id} onChange={() => { setPickupSlot(slot.id); setError('') }} /><span className="radio-mark" /><span><strong>{slot.label}</strong><small>{slot.available} pickup place{slot.available === 1 ? '' : 's'} available</small></span><Check size={17} /></label>)}</fieldset>{!slots.some((slot) => slot.available > 0) && <p className="form-error" role="status">No future pickup windows with availability are listed for this listing. Check back later or contact the shop.</p>}{error && <p className="form-error" role="alert">{error}</p>}<div className="reservation-expiry"><Clock3 size={16} /><span>Your reservation will be held for <strong>20 minutes</strong> after confirmation.</span></div></section><aside className="reservation-summary"><div className="summary-heading"><strong>Reservation summary</strong><span>Pay at pickup</span></div><div className="summary-listing"><span>{listing.name}</span><strong>{formatINR(listing.price * quantity)}</strong></div><div className="quantity-control"><span>Quantity</span><div><button aria-label="Decrease quantity" disabled={quantity <= 1 || saving} onClick={() => setQuantity(Math.max(1, quantity - 1))}><Minus size={14} /></button><strong>{quantity}</strong><button aria-label="Increase quantity" disabled={quantity >= listing.quantity || saving} onClick={() => setQuantity(Math.min(listing.quantity, quantity + 1))}><Plus size={14} /></button></div></div><div className="summary-savings"><span>You save</span><strong>{formatINR((listing.originalPrice - listing.price) * quantity)}</strong></div><div className="summary-total"><span>Total</span><strong>{formatINR(listing.price * quantity)}</strong></div><button className="button button--green button--full" onClick={confirmReservation} disabled={saving || loadingListing || !selectedPickupSlot} aria-busy={saving}>{saving ? 'Confirming reservation…' : 'Confirm reservation'} {!saving && <ArrowRight size={16} />}</button><p className="summary-terms">No payment is taken through LastBite. Pay the shop when you collect.</p></aside></div></div>
 }
 
 export function ReservationSuccessPage() {

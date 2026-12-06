@@ -61,6 +61,7 @@ export class ReservationsService {
         || slot.shopId !== listing.shopId
         || slot.listingId !== listing.id
         || slot.startsAt <= now
+        || slot.endsAt <= slot.startsAt
         || slot.endsAt > listing.expiresAt
         || slot.capacity <= slot.reservedCount
       ) {
