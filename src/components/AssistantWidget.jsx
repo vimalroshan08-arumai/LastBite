@@ -361,7 +361,7 @@ export function AssistantWidget() {
             </button>
           </form>
           <footer className="assistant-disclaimer">
-            Messages and relevant account data go to Google Gemini. Do not share sensitive information. Check food details.
+            <strong>Provider: Cloudflare Workers AI.</strong> Messages are sent to Cloudflare Workers AI to generate responses. Do not share sensitive information. Check food details.
           </footer>
         </section>
       )}
