@@ -49,8 +49,8 @@ function localDateValue(value) {
   }).format(new Date(value))
 }
 
-function indiaDateTimeToISOString(value) {
-  return new Date(`${value}:00+05:30`).toISOString()
+function indiaDateAndTimeToDate(date, time) {
+  return new Date(`${date}T${time}:00+05:30`)
 }
 
 export function ShopDashboardPage() {
@@ -112,8 +112,10 @@ export function ListingFormPage() {
   const [saving, setSaving] = useState(false)
   const submitting = useRef(false)
   const [today] = useState(() => localDateValue(new Date()))
+  const [initialNow] = useState(() => Date.now())
   const navigate = useNavigate()
   const discount = originalPrice && price ? Math.max(0, Math.round((1 - Number(price) / Number(originalPrice)) * 100)) : 0
+  const pickupWindowHasStarted = Boolean(existing?.pickupStartAt && Date.parse(existing.pickupStartAt) <= initialNow)
 
   async function submit(event, asDraft = false) {
     event.preventDefault()
@@ -125,13 +127,25 @@ export function ListingFormPage() {
       if (user?.verificationStatus !== 'VERIFIED') return setError('Your shop must be verified before publishing. Save this as a draft in the meantime.')
       if (Number(price) >= Number(originalPrice)) return setError('Discounted price must be lower than the original price.')
       if (Number(price) <= 0 || Number(originalPrice) <= 0) return setError('Enter prices greater than zero.')
-      if (new Date(indiaDateTimeToISOString(data.expiry)) <= new Date()) return setError('Expiry must be a future date and time.')
-      const start = Number(data.pickupStart.replace(':', ''))
-      const end = Number(data.pickupEnd.replace(':', ''))
-      if (start >= end) return setError('Pickup end time must be after the start time.')
     }
     const pickupDate = data.pickupDate || today
-    const dateTime = (date, time) => new Date(`${date}T${time || '16:00'}:00+05:30`).toISOString()
+    const now = new Date()
+    const pickupStartAt = indiaDateAndTimeToDate(pickupDate, data.pickupStart || '16:00')
+    const pickupEndAt = indiaDateAndTimeToDate(pickupDate, data.pickupEnd || '18:00')
+    const expiresAt = data.expiry
+      ? indiaDateAndTimeToDate(data.expiry.slice(0, 10), data.expiry.slice(11, 16))
+      : existing?.expiresAt ? new Date(existing.expiresAt) : new Date(now.getTime() + 86_400_000)
+    if (![pickupStartAt, pickupEndAt, expiresAt].every((value) => Number.isFinite(value.getTime()))) {
+      return setError('Enter a valid pickup date, pickup window, and expiry.')
+    }
+    if (pickupStartAt <= now) {
+      return setError(existing?.pickupStartAt && new Date(existing.pickupStartAt) <= now
+        ? 'This listing’s pickup window has started or passed. Update the pickup date and times to a future window before saving.'
+        : 'Pickup date and start time must be in the future.')
+    }
+    if (pickupEndAt <= pickupStartAt) return setError('Pickup end time must be after the start time.')
+    if (pickupEndAt > expiresAt) return setError('The pickup window must end before the listing expires.')
+    if (!asDraft && expiresAt <= now) return setError('Expiry must be a future date and time.')
     const listing = {
       name: (data.name || '').trim(),
       category: data.category || 'Other',
@@ -139,10 +153,10 @@ export function ListingFormPage() {
       originalPrice: Number(originalPrice) || 0,
       discountedPrice: Number(price) || 0,
       quantity: Math.max(1, Number(data.quantity) || 1),
-      expiresAt: data.expiry ? indiaDateTimeToISOString(data.expiry) : undefined,
+      expiresAt: data.expiry ? expiresAt.toISOString() : undefined,
       pickupDate: new Date(`${pickupDate}T00:00:00+05:30`).toISOString(),
-      pickupStartAt: dateTime(pickupDate, data.pickupStart),
-      pickupEndAt: dateTime(pickupDate, data.pickupEnd || '18:00'),
+      pickupStartAt: pickupStartAt.toISOString(),
+      pickupEndAt: pickupEndAt.toISOString(),
       ingredients: data.ingredients || '',
       allergens: data.allergens || '',
       storageInstructions: data.storage || '',
@@ -179,6 +193,7 @@ export function ListingFormPage() {
       <div><span className="section-eyebrow">Share your surplus</span><h1>{existing ? 'Edit listing' : 'Create a listing'}</h1><p>Give neighbors the details they need to collect with confidence.</p></div>
       <span className="sample-label"><i /> {user?.verificationStatus === 'VERIFIED' ? 'VERIFIED SHOP' : 'DRAFT ONLY'}</span>
     </div>
+    {pickupWindowHasStarted && <p className="form-error" role="status">This listing’s pickup window has started or passed, so shoppers cannot reserve it. Update the pickup date and times to a future window before saving or publishing. <a href="#pickup-date">Update pickup details</a>.</p>}
     <form className="listing-form-layout" onSubmit={(event) => submit(event)} aria-busy={saving}>
       <div className="listing-form-main">
         <section className="form-section">
@@ -202,7 +217,7 @@ export function ListingFormPage() {
           <p className="discount-calculation"><BadgePercent size={15} />{discount ? `${discount}% discount for shoppers` : 'Discount calculates as you set the price.'}</p>
           <div className="form-two-col">
             <label>Expiry date & time<input name="expiry" type="datetime-local" required defaultValue={existing?.expiresAt ? localDateTimeValue(existing.expiresAt) : ''} /></label>
-            <label>Pickup date<input name="pickupDate" type="date" required defaultValue={existing?.pickupDate ? localDateValue(existing.pickupDate) : today} /></label>
+            <label>Pickup date<input id="pickup-date" name="pickupDate" type="date" required defaultValue={existing?.pickupDate ? localDateValue(existing.pickupDate) : today} /></label>
             <label>Pickup starts<input name="pickupStart" type="time" required defaultValue={existing?.pickupStartAt ? localTimeValue(existing.pickupStartAt) : '16:00'} /></label>
             <label>Pickup ends<input name="pickupEnd" type="time" required defaultValue={existing?.pickupEndAt ? localTimeValue(existing.pickupEndAt) : '18:00'} /></label>
           </div>

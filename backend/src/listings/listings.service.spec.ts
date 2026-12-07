@@ -1,4 +1,5 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
+import { ListingStatus } from '@prisma/client';
 import { ListingsService } from './listings.service';
 import { CreateListingDto, ListingQueryDto } from './listing.dto';
 
@@ -133,14 +134,42 @@ describe('ListingsService.list', () => {
   });
 });
 
+describe('ListingsService.create pickup schedule', () => {
+  it('does not publish a listing by inventing a default pickup window', async () => {
+    const prisma = {
+      shop: { findUnique: jest.fn().mockResolvedValue({ id: 'shop-id', verificationStatus: 'VERIFIED' }) },
+    };
+    const service = createService(prisma);
+
+    await expect(service.create(
+      { id: 'owner-id', role: 'SHOP_OWNER' } as never,
+      Object.assign(new CreateListingDto(), {
+        name: 'Fresh bread',
+        description: 'Today’s bread',
+        category: 'Bakery',
+        originalPrice: 300,
+        discountedPrice: 150,
+        quantity: 3,
+        status: ListingStatus.ACTIVE,
+      }),
+    )).rejects.toThrow('Pickup date, start, and end are required to publish a listing.');
+  });
+});
+
 function updateFixture() {
   const userId = 'owner-id';
   const shopId = 'shop-id';
   const listingId = 'listing-id';
   const pickupStartAt = new Date(Date.now() + 2 * 60 * 60_000);
   const pickupEndAt = new Date(Date.now() + 3 * 60 * 60_000);
-  const pickupDate = new Date(pickupStartAt);
-  pickupDate.setUTCHours(0, 0, 0, 0);
+  const dateParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(pickupStartAt);
+  const localDate = `${dateParts.find((part) => part.type === 'year')?.value}-${dateParts.find((part) => part.type === 'month')?.value}-${dateParts.find((part) => part.type === 'day')?.value}`;
+  const pickupDate = new Date(`${localDate}T00:00:00+05:30`);
   const existing = {
     id: listingId,
     shopId,
@@ -286,6 +315,31 @@ describe('ListingsService.update pickup windows', () => {
     dto.expiresAt = new Date(Date.now() + 2 * 60 * 60_000).toISOString();
 
     await expect(service.update({ id: userId, role: 'SHOP_OWNER' } as never, listingId, dto))
-      .rejects.toBeInstanceOf(BadRequestException);
+      .rejects.toThrow('This listing’s pickup window has started or passed.');
+  });
+
+  it('rejects saving a draft with an already-started pickup window', async () => {
+    const { service, userId, listingId, dto } = updateFixture();
+    dto.status = ListingStatus.DRAFT;
+    dto.pickupStartAt = new Date(Date.now() - 60_000).toISOString();
+
+    await expect(service.update({ id: userId, role: 'SHOP_OWNER' } as never, listingId, dto))
+      .rejects.toThrow('Update the pickup date and times to a future window');
+  });
+
+  it('rejects a pickup date that does not match the window in shop local time', async () => {
+    const { service, userId, listingId, dto, existing } = updateFixture();
+    dto.pickupDate = new Date(existing.pickupDate.getTime() - 86_400_000).toISOString();
+
+    await expect(service.update({ id: userId, role: 'SHOP_OWNER' } as never, listingId, dto))
+      .rejects.toThrow('Pickup date must match the pickup window');
+  });
+
+  it('rejects a pickup window that ends after the listing expiry', async () => {
+    const { service, userId, listingId, dto, existing } = updateFixture();
+    dto.expiresAt = new Date(existing.pickupEndAt.getTime() - 60_000).toISOString();
+
+    await expect(service.update({ id: userId, role: 'SHOP_OWNER' } as never, listingId, dto))
+      .rejects.toThrow('The pickup window must end before the listing expires.');
   });
 });

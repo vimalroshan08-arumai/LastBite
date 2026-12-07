@@ -18,6 +18,7 @@ import {
 
 const categoryDefaults = ['Bakery', 'Produce', 'Prepared meals', 'Dairy', 'Pantry', 'Sweets', 'Other'];
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+const SHOP_TIME_ZONE = 'Asia/Kolkata';
 
 @Injectable()
 export class ListingsService {
@@ -303,15 +304,15 @@ export class ListingsService {
     ) {
       throw new BadRequestException('An expired or unavailable listing cannot be published.');
     }
-    if (
-      dto.status === ListingStatus.ACTIVE
-      && (
-        listing.pickupStartAt <= new Date()
-        || listing.pickupEndAt <= listing.pickupStartAt
-        || listing.pickupEndAt > listing.expiresAt
-      )
-    ) {
-      throw new BadRequestException('Set a valid future pickup window before publishing.');
+    if (dto.status === ListingStatus.ACTIVE) {
+      this.validatePickupWindow(
+        listing.pickupDate,
+        listing.pickupStartAt,
+        listing.pickupEndAt,
+        listing.expiresAt,
+        new Date(),
+        true,
+      );
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.foodListing.update({
@@ -517,6 +518,13 @@ export class ListingsService {
     },
   ) {
     const now = new Date();
+    if (
+      status !== ListingStatus.DRAFT
+      && !existing
+      && (!dto.pickupDate || !dto.pickupStartAt || !dto.pickupEndAt)
+    ) {
+      throw new BadRequestException('Pickup date, start, and end are required to publish a listing.');
+    }
     const expiresAt = toDate(dto.expiresAt ?? existing?.expiresAt, new Date(now.getTime() + 86_400_000));
     const pickupDate = toDate(dto.pickupDate ?? existing?.pickupDate, now);
     const pickupStartAt = toDate(dto.pickupStartAt ?? existing?.pickupStartAt, new Date(now.getTime() + 3_600_000));
@@ -536,9 +544,15 @@ export class ListingsService {
       }
       if (!(quantity > 0)) throw new BadRequestException('Quantity must be greater than zero.');
       if (!(expiresAt > now)) throw new BadRequestException('Expiry must be in the future.');
-      if (!(pickupStartAt < pickupEndAt)) throw new BadRequestException('Pickup end must be after the start.');
-      if (!(pickupStartAt > now)) throw new BadRequestException('Pickup must start in the future.');
-      if (pickupEndAt > expiresAt) throw new BadRequestException('Pickup cannot end after expiry.');
+    }
+    if (
+      status !== ListingStatus.DRAFT
+      || existing
+      || dto.pickupDate !== undefined
+      || dto.pickupStartAt !== undefined
+      || dto.pickupEndAt !== undefined
+    ) {
+      this.validatePickupWindow(pickupDate, pickupStartAt, pickupEndAt, expiresAt, now, Boolean(existing));
     }
     for (const image of dto.images ?? []) {
       if (!image.key.startsWith('listings/') || image.key.split('/').length !== 3) {
@@ -575,6 +589,36 @@ export class ListingsService {
     return shop;
   }
 
+  private validatePickupWindow(
+    pickupDate: Date,
+    pickupStartAt: Date,
+    pickupEndAt: Date,
+    expiresAt: Date,
+    now: Date,
+    existingListing = false,
+  ) {
+    if (![pickupDate, pickupStartAt, pickupEndAt, expiresAt].every((value) => Number.isFinite(value.getTime()))) {
+      throw new BadRequestException('Enter a valid pickup date, pickup window, and expiry.');
+    }
+    if (!(pickupStartAt < pickupEndAt)) {
+      throw new BadRequestException('Pickup end must be after the start.');
+    }
+    if (!(pickupStartAt > now)) {
+      throw new BadRequestException(existingListing
+        ? 'This listing’s pickup window has started or passed. Update the pickup date and times to a future window before saving or publishing.'
+        : 'Pickup date and start time must be in the future.');
+    }
+    if (
+      shopLocalDate(pickupDate) !== shopLocalDate(pickupStartAt)
+      || shopLocalDate(pickupStartAt) !== shopLocalDate(pickupEndAt)
+    ) {
+      throw new BadRequestException('Pickup date must match the pickup window, which must stay within one local day.');
+    }
+    if (pickupEndAt > expiresAt) {
+      throw new BadRequestException('The pickup window must end before the listing expires.');
+    }
+  }
+
   private async findOwnedListing(userId: string, id: string) {
     const shop = await this.getOwnedShop(userId);
     const listing = await this.prisma.foodListing.findFirst({
@@ -608,6 +652,17 @@ export class ListingsService {
 function toDate(value: string | Date | undefined, fallback: Date) {
   if (value === undefined) return fallback;
   return value instanceof Date ? value : new Date(value);
+}
+
+function shopLocalDate(value: Date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: SHOP_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(value);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
 function haversine(lat1: number, lon1: number, lat2: number, lon2: number) {
