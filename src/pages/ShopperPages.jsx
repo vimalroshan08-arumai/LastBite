@@ -205,6 +205,9 @@ export function ReservationPage() {
   const [availability, setAvailability] = useState(null)
   const submitting = useRef(false)
   const slots = listing?.pickupSlots || []
+  const availableSlots = slots.filter((slot) =>
+    typeof slot.id === 'string' && slot.id.length > 0 && Number.isFinite(slot.available) && slot.available > 0,
+  )
   const hasCurrentAvailability = availability?.listingId === listingId
     && availability?.attempt === availabilityAttempt
   const loadingListing = !hasCurrentAvailability
@@ -212,15 +215,16 @@ export function ReservationPage() {
   const loadError = hasCurrentAvailability && availability.status === 'error'
     ? availability.error
     : null
-  const selectedPickupSlot = slots.find((slot) => slot.id === pickupSlot && slot.available > 0)?.id
-    || slots.find((slot) => slot.available > 0)?.id
-    || ''
+  const selectedPickupSlot = availableSlots.find((slot) => slot.id === pickupSlot)?.id || ''
+  const hasValidQuantity = Number.isInteger(quantity) && quantity > 0 && quantity <= (listing?.quantity || 0)
   useEffect(() => {
     let active = true
     loadListing(listingId)
       .then((freshListing) => {
         if (active) {
-          setPickupSlot(freshListing.pickupSlots?.find((slot) => slot.available > 0)?.id || '')
+          setPickupSlot(freshListing.pickupSlots?.find((slot) =>
+            typeof slot.id === 'string' && slot.id.length > 0 && Number.isFinite(slot.available) && slot.available > 0,
+          )?.id || '')
           setAvailability({ listingId, attempt: availabilityAttempt, status: 'ready' })
         }
       })
@@ -249,7 +253,8 @@ export function ReservationPage() {
   if (!listing) return <EmptyState title="This listing could not be loaded" text="Return to the rescue shelf and try again." action="Browse the rescue shelf" to="/shopper/browse" />
 
   async function confirmReservation() {
-    if (!selectedPickupSlot) return setError('Choose a pickup window before confirming.')
+    if (!selectedPickupSlot) return setError('Choose an available pickup window before confirming.')
+    if (!hasValidQuantity) return setError('Choose a quantity that is currently available.')
     setError('')
     try {
       await runExclusive(submitting, setSaving, async () => {
@@ -262,7 +267,12 @@ export function ReservationPage() {
     }
   }
 
-  return <div className="reservation-page" aria-busy={saving}><Link className="back-link" to={`/shopper/listing/${listing.id}`}><ArrowLeft size={15} /> Back to listing</Link><div className="reservation-layout"><section className="reservation-main"><span className="section-eyebrow">One last step</span><h1>Reserve your good find.</h1><p className="reservation-lede">Choose a pickup window and quantity. The shop will have it ready for you.</p><div className="reservation-item"><img src={listing.image} alt="" /><div><span>{listing.shopName}</span><strong>{listing.name}</strong><small><MapPin size={13} /> {listing.shopArea}, {listing.district}, Tamil Nadu</small></div></div><fieldset className="pickup-slots"><legend>Choose a pickup window</legend>{slots.filter((slot) => slot.available > 0).map((slot) => <label key={slot.id} className={selectedPickupSlot === slot.id ? 'pickup-slot is-selected' : 'pickup-slot'}><input type="radio" name="pickup" value={slot.id} checked={selectedPickupSlot === slot.id} onChange={() => { setPickupSlot(slot.id); setError('') }} /><span className="radio-mark" /><span><strong>{slot.label}</strong><small>{slot.available} pickup place{slot.available === 1 ? '' : 's'} available</small></span><Check size={17} /></label>)}</fieldset>{!slots.some((slot) => slot.available > 0) && <p className="form-error" role="status">No future pickup windows with availability are listed for this listing. Check back later or contact the shop.</p>}{error && <p className="form-error" role="alert">{error}</p>}<div className="reservation-expiry"><Clock3 size={16} /><span>Your reservation will be held for <strong>20 minutes</strong> after confirmation.</span></div></section><aside className="reservation-summary"><div className="summary-heading"><strong>Reservation summary</strong><span>Pay at pickup</span></div><div className="summary-listing"><span>{listing.name}</span><strong>{formatINR(listing.price * quantity)}</strong></div><div className="quantity-control"><span>Quantity</span><div><button aria-label="Decrease quantity" disabled={quantity <= 1 || saving} onClick={() => setQuantity(Math.max(1, quantity - 1))}><Minus size={14} /></button><strong>{quantity}</strong><button aria-label="Increase quantity" disabled={quantity >= listing.quantity || saving} onClick={() => setQuantity(Math.min(listing.quantity, quantity + 1))}><Plus size={14} /></button></div></div><div className="summary-savings"><span>You save</span><strong>{formatINR((listing.originalPrice - listing.price) * quantity)}</strong></div><div className="summary-total"><span>Total</span><strong>{formatINR(listing.price * quantity)}</strong></div><button className="button button--green button--full" onClick={confirmReservation} disabled={saving || loadingListing || !selectedPickupSlot} aria-busy={saving}>{saving ? 'Confirming reservation…' : 'Confirm reservation'} {!saving && <ArrowRight size={16} />}</button><p className="summary-terms">No payment is taken through LastBite. Pay the shop when you collect.</p></aside></div></div>
+  const pickupGuidance = availableSlots.length === 0
+    ? 'No future pickup windows with availability are listed. You must choose an available pickup window before confirming. Check back later or contact the shop.'
+    : !selectedPickupSlot
+      ? 'Choose an available pickup window to continue.'
+      : ''
+  return <div className="reservation-page" aria-busy={saving}><Link className="back-link" to={`/shopper/listing/${listing.id}`}><ArrowLeft size={15} /> Back to listing</Link><div className="reservation-layout"><section className="reservation-main"><span className="section-eyebrow">One last step</span><h1>Reserve your good find.</h1><p className="reservation-lede">Choose a pickup window and quantity. The shop will have it ready for you.</p><div className="reservation-item"><img src={listing.image} alt="" /><div><span>{listing.shopName}</span><strong>{listing.name}</strong><small><MapPin size={13} /> {listing.shopArea}, {listing.district}, Tamil Nadu</small></div></div><fieldset className="pickup-slots"><legend>Choose a pickup window</legend>{availableSlots.map((slot) => <label key={slot.id} className={selectedPickupSlot === slot.id ? 'pickup-slot is-selected' : 'pickup-slot'}><input type="radio" name="pickup" value={slot.id} checked={selectedPickupSlot === slot.id} onChange={() => { setPickupSlot(slot.id); setError('') }} /><span className="radio-mark" /><span><strong>{slot.label}</strong><small>{slot.available} pickup place{slot.available === 1 ? '' : 's'} available</small></span><Check size={17} /></label>)}</fieldset>{pickupGuidance && <p id="pickup-guidance" className="reservation-pickup-guidance" role="status" aria-live="polite">{pickupGuidance}</p>}{error && <p className="form-error" role="alert">{error}</p>}<div className="reservation-expiry"><Clock3 size={16} /><span>Your reservation will be held for <strong>20 minutes</strong> after confirmation.</span></div></section><aside className="reservation-summary"><div className="summary-heading"><strong>Reservation summary</strong><span>Pay at pickup</span></div><div className="summary-listing"><span>{listing.name}</span><strong>{formatINR(listing.price * quantity)}</strong></div><div className="quantity-control"><span>Quantity</span><div><button aria-label="Decrease quantity" disabled={quantity <= 1 || saving} onClick={() => setQuantity(Math.max(1, quantity - 1))}><Minus size={14} /></button><strong>{quantity}</strong><button aria-label="Increase quantity" disabled={quantity >= listing.quantity || saving} onClick={() => setQuantity(Math.min(listing.quantity, quantity + 1))}><Plus size={14} /></button></div></div><div className="summary-savings"><span>You save</span><strong>{formatINR((listing.originalPrice - listing.price) * quantity)}</strong></div><div className="summary-total"><span>Total</span><strong>{formatINR(listing.price * quantity)}</strong></div><button className="button button--green button--full" onClick={confirmReservation} disabled={saving || loadingListing || !selectedPickupSlot || !hasValidQuantity} aria-describedby={pickupGuidance ? 'pickup-guidance' : undefined} aria-busy={saving}>{saving ? 'Confirming reservation…' : 'Confirm reservation'} {!saving && <ArrowRight size={16} />}</button><p className="summary-terms">No payment is taken through LastBite. Pay the shop when you collect.</p></aside></div></div>
 }
 
 export function ReservationSuccessPage() {

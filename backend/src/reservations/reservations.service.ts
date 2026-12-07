@@ -34,6 +34,9 @@ export class ReservationsService {
   ) {}
 
   async create(user: AuthenticatedUser, listingId: string, pickupSlotId: string, quantity: number) {
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
+      throw new BadRequestException('Quantity must be between 1 and 100.');
+    }
     const code = String(randomInt(100_000, 1_000_000));
     const codeHash = this.hashCode(code);
     const now = new Date();

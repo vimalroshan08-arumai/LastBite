@@ -8,6 +8,10 @@ function reservationFixture(overrides: {
   slotEnd?: Date;
   capacity?: number;
   reservedCount?: number;
+  slotActive?: boolean;
+  listingStatus?: string;
+  availableQuantity?: number;
+  reservedQuantity?: number;
 } = {}) {
   const listingId = 'listing-id';
   const shopId = 'shop-id';
@@ -19,10 +23,10 @@ function reservationFixture(overrides: {
     id: listingId,
     shopId,
     deletedAt: null,
-    status: 'ACTIVE',
+    status: overrides.listingStatus ?? 'ACTIVE',
     expiresAt: new Date(Date.now() + 4 * 60 * 60_000),
-    availableQuantity: 4,
-    reservedQuantity: 0,
+    availableQuantity: overrides.availableQuantity ?? 4,
+    reservedQuantity: overrides.reservedQuantity ?? 0,
     originalPrice: {
       sub: jest.fn().mockReturnValue({ mul: jest.fn().mockReturnValue(150) }),
     },
@@ -38,7 +42,7 @@ function reservationFixture(overrides: {
     shopId: overrides.slotShopId ?? shopId,
     startsAt,
     endsAt,
-    active: true,
+    active: overrides.slotActive ?? true,
     capacity: overrides.capacity ?? 4,
     reservedCount: overrides.reservedCount ?? 0,
   };
@@ -104,6 +108,19 @@ function reservationFixture(overrides: {
 }
 
 describe('ReservationsService.create pickup availability', () => {
+  it.each([0, -1, 1.5, 101, Number.NaN])('rejects invalid reservation quantity %s before starting a transaction', async (quantity) => {
+    const { service, tx, listingId, pickupSlotId, shopperId } = reservationFixture();
+
+    await expect(service.create(
+      { id: shopperId, role: 'SHOPPER' } as never,
+      listingId,
+      pickupSlotId,
+      quantity,
+    )).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(tx.reservation.create).not.toHaveBeenCalled();
+  });
+
   it('creates a reservation only for an active future slot linked to the listing’s shop', async () => {
     const { service, tx, listingId, pickupSlotId, shopperId } = reservationFixture();
 
@@ -172,5 +189,52 @@ describe('ReservationsService.create pickup availability', () => {
     )).rejects.toBeInstanceOf(BadRequestException);
 
     expect(tx.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a listing that is no longer active', async () => {
+    const { service, tx, listingId, pickupSlotId, shopperId } = reservationFixture({
+      listingStatus: 'PAUSED',
+    });
+
+    await expect(service.create(
+      { id: shopperId, role: 'SHOPPER' } as never,
+      listingId,
+      pickupSlotId,
+      1,
+    )).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(tx.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a quantity that exceeds the listing stock remaining', async () => {
+    const { service, tx, listingId, pickupSlotId, shopperId } = reservationFixture({
+      availableQuantity: 4,
+      reservedQuantity: 3,
+    });
+
+    await expect(service.create(
+      { id: shopperId, role: 'SHOPPER' } as never,
+      listingId,
+      pickupSlotId,
+      2,
+    )).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(tx.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['inactive', { slotActive: false }],
+    ['full', { capacity: 1, reservedCount: 1 }],
+  ])('rejects a %s pickup window', (_description, overrides) => {
+    const { service, tx, listingId, pickupSlotId, shopperId } = reservationFixture(overrides);
+
+    return expect(service.create(
+      { id: shopperId, role: 'SHOPPER' } as never,
+      listingId,
+      pickupSlotId,
+      1,
+    )).rejects.toBeInstanceOf(BadRequestException).then(() => {
+      expect(tx.reservation.create).not.toHaveBeenCalled();
+    });
   });
 });

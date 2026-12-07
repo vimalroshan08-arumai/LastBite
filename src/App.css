@@ -25,7 +25,7 @@
 .button--outline-light:hover { background: rgba(255,255,255,.15); }
 .button--small { min-height: 40px; padding: 0 15px; }
 .button--full { width: 100%; }
-.button:disabled { opacity: .65; cursor: wait; transform: none; }
+.button:disabled { opacity: .65; cursor: not-allowed; transform: none; }
 .landing-hero { position: relative; min-height: calc(100svh - 78px); padding: 88px max(32px, calc((100% - 1320px)/2)) 70px; display: flex; align-items: center; color: #fff; background-color: var(--forest-deep); background-image: linear-gradient(90deg, rgba(13,42,32,.96) 0%, rgba(13,42,32,.86) 38%, rgba(13,42,32,.28) 72%, rgba(13,42,32,.08) 100%), var(--hero-image); background-size: cover; background-position: center; overflow: hidden; }
 .landing-hero::after { content: ''; position: absolute; inset: auto 0 0; height: 135px; background: linear-gradient(0deg, rgba(13,42,32,.46), transparent); pointer-events: none; }
 .landing-hero-content { position: relative; z-index: 1; width: min(610px, 58%); animation: rise-in .7s cubic-bezier(.16,1,.3,1) both; }
@@ -459,6 +459,7 @@
 .pickup-slot small { color: var(--muted); font-size: 10px; }
 .pickup-slot > svg { color: var(--leaf); opacity: 0; }
 .pickup-slot.is-selected > svg { opacity: 1; }
+.reservation-pickup-guidance { margin: 0; padding: 11px 12px; border-left: 3px solid var(--amber); border-radius: 4px; color: var(--ink); background: var(--cream); font-size: 11px; line-height: 1.5; }
 .reservation-expiry { display: flex; gap: 9px; align-items: center; margin-top: 22px; padding: 12px; border-radius: 5px; color: #77734e; background: #f8f0d8; font-size: 10px; }
 .reservation-expiry svg { flex: 0 0 auto; }
 .reservation-summary { position: sticky; top: 100px; padding: 19px; border: 1px solid #e2e7dc; border-radius: 7px; background: var(--white); }
@@ -474,6 +475,7 @@
 .summary-savings { color: var(--leaf); }
 .summary-total { margin-bottom: 15px; border: 0; font-size: 13px; }
 .summary-total strong { color: var(--forest); font-size: 19px; }
+.reservation-summary > .button:disabled { color: var(--ink); background: var(--line); border-color: var(--line); opacity: 1; cursor: not-allowed; }
 .summary-terms { margin-top: 11px; color: #8a9086; text-align: center; font-size: 9px; line-height: 1.5; }
 .success-page { width: min(650px, 100%); margin: 32px auto; text-align: center; }
 .success-mark { width: 59px; height: 59px; display: grid; place-items: center; margin: 0 auto 21px; border-radius: 50%; color: var(--forest); background: var(--lime); }
