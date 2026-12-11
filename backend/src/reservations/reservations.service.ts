@@ -219,7 +219,11 @@ export class ReservationsService {
     });
     if (!reservation) throw new NotFoundException('Reservation was not found.');
     await this.assertOwner(reservation, user);
-    const collectionCode = user.role === UserRole.SHOPPER
+    const canBeCollected = (
+      reservation.status === ReservationStatus.RESERVED
+      || reservation.status === ReservationStatus.READY_FOR_PICKUP
+    ) && reservation.expiresAt > new Date();
+    const collectionCode = user.role === UserRole.SHOPPER && canBeCollected
       ? this.decryptCode(reservation.collectionCodeEncrypted)
       : undefined;
     return this.serialize(reservation, collectionCode, user.role === UserRole.SHOP_OWNER);

@@ -85,7 +85,7 @@ Deleting a shop or shopper image removes its stored object as well.
 
 `GET /api/v1/listings` accepts `q`, `category`, `district`, `minPrice`, `maxPrice`, `latitude`, `longitude`, `distanceKm`, `expiresWithinHours`, `sort`, `page`, and `limit`. `sort` is one of `distance`, `price`, `newest`, or `expiry`. Coordinates are optional; radius filtering and distance ordering are applied only when both coordinates are supplied.
 
-Collection codes are returned in full only in a shopper-owned reservation response. Shop views receive only the final four digits; shops must ask the shopper for the full code at collection.
+Collection codes are stored encrypted and returned in full only by an authenticated detail response for the owning shopper while the reservation is RESERVED or READY_FOR_PICKUP and unexpired. Reopening the detail endpoint returns the same stored code; it never creates a new code. Cancelled, expired, and collected reservations do not return the full code. Reservation lists omit the full code, and shop views receive only the final four digits for pickup verification.
 
 ## Auth/session behavior
 

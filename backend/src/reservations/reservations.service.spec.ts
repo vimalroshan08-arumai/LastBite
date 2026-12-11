@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ReservationsService } from './reservations.service';
 
 function reservationFixture(overrides: {
@@ -12,6 +12,8 @@ function reservationFixture(overrides: {
   listingStatus?: string;
   availableQuantity?: number;
   reservedQuantity?: number;
+  status?: string;
+  expiresAt?: Date;
 } = {}) {
   const listingId = 'listing-id';
   const shopId = 'shop-id';
@@ -53,11 +55,13 @@ function reservationFixture(overrides: {
     shopperId,
     shopId,
     pickupSlotId,
-    status: 'RESERVED',
+    status: overrides.status ?? 'RESERVED',
+    collectionCodeHash: 'stored-hash',
+    collectionCodeEncrypted: null,
     totalPrice: 150,
     totalSavings: 150,
     codeLast4: '1234',
-    expiresAt: new Date(Math.min(Date.now() + 20 * 60_000, endsAt.getTime())),
+    expiresAt: overrides.expiresAt ?? new Date(Math.min(Date.now() + 20 * 60_000, endsAt.getTime())),
     createdAt,
     collectedAt: null,
     readyAt: null,
@@ -85,14 +89,35 @@ function reservationFixture(overrides: {
       update: jest.fn().mockResolvedValue({}),
     },
     reservation: {
-      create: jest.fn().mockResolvedValue({ id: reservationRecord.id }),
+      create: jest.fn().mockImplementation(({ data }) => {
+        Object.assign(reservationRecord, {
+          shopperId: data.shopperId,
+          shopId: data.shopId,
+          pickupSlotId: data.pickupSlotId,
+          status: data.status,
+          collectionCodeHash: data.collectionCodeHash,
+          collectionCodeEncrypted: data.collectionCodeEncrypted,
+          codeLast4: data.codeLast4,
+          expiresAt: data.expiresAt,
+        });
+        return Promise.resolve({ id: reservationRecord.id });
+      }),
       findUniqueOrThrow: jest.fn().mockResolvedValue(reservationRecord),
+      findUnique: jest.fn().mockResolvedValue(reservationRecord),
+      findMany: jest.fn().mockResolvedValue([reservationRecord]),
+      count: jest.fn().mockResolvedValue(1),
     },
     notification: { create: jest.fn().mockResolvedValue({}) },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
-    $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) => callback(tx)),
+    $transaction: jest.fn((callback: ((transaction: typeof tx) => unknown) | unknown[]) =>
+      Array.isArray(callback) ? Promise.all(callback) : callback(tx)),
+    shop: {
+      findFirst: jest.fn(({ where }) =>
+        where.userId === 'owner-id' ? Promise.resolve({ id: shopId }) : Promise.resolve(null)),
+    },
+    reservation: tx.reservation,
   };
   const config = {
     get: jest.fn().mockReturnValue(20),
@@ -104,6 +129,8 @@ function reservationFixture(overrides: {
     listingId,
     pickupSlotId,
     shopperId,
+    reservationRecord,
+    prisma,
   };
 }
 
@@ -138,10 +165,95 @@ describe('ReservationsService.create pickup availability', () => {
       pickupSlotId,
       items: { create: { listingId, quantity: 1 } },
     });
+    expect(tx.reservation.create.mock.calls[0][0].data.collectionCodeEncrypted).not.toBe(result.code);
+    expect(result.code).toMatch(/^\d{6}$/);
     expect(tx.pickupSlot.update).toHaveBeenCalledWith({
       where: { id: pickupSlotId },
       data: { reservedCount: { increment: 1 } },
     });
+  });
+
+  it('returns the same stored code when the owning shopper reopens reservation details', async () => {
+    const { service, listingId, pickupSlotId, shopperId } = reservationFixture();
+    const shopper = { id: shopperId, role: 'SHOPPER' } as never;
+    const created = await service.create(shopper, listingId, pickupSlotId, 1);
+
+    const reopened = await service.getOne(shopper, created.id);
+
+    expect(reopened.code).toBe(created.code);
+  });
+
+  it('does not disclose reservation details to another shopper', async () => {
+    const { service, listingId, pickupSlotId, shopperId } = reservationFixture();
+    const created = await service.create(
+      { id: shopperId, role: 'SHOPPER' } as never,
+      listingId,
+      pickupSlotId,
+      1,
+    );
+
+    await expect(service.getOne(
+      { id: 'another-shopper', role: 'SHOPPER' } as never,
+      created.id,
+    )).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it.each(['COLLECTED', 'CANCELLED', 'EXPIRED'])(
+    'hides the full code after a reservation becomes %s',
+    async (status) => {
+      const { service, reservationRecord, shopperId } = reservationFixture({ status });
+
+      const result = await service.getOne(
+        { id: shopperId, role: 'SHOPPER' } as never,
+        reservationRecord.publicId,
+      );
+
+      expect(result.code).toBeUndefined();
+    },
+  );
+
+  it('hides the code for an expired hold even before the expiry job updates its status', async () => {
+    const { service, reservationRecord, shopperId } = reservationFixture({
+      expiresAt: new Date(Date.now() - 1),
+    });
+
+    const result = await service.getOne(
+      { id: shopperId, role: 'SHOPPER' } as never,
+      reservationRecord.publicId,
+    );
+
+    expect(result.code).toBeUndefined();
+  });
+
+  it('omits full codes from reservation list responses', async () => {
+    const { service, shopperId } = reservationFixture();
+
+    const result = await service.listForShopper(
+      { id: shopperId, role: 'SHOPPER' } as never,
+      { page: 1, limit: 20 } as never,
+    );
+
+    expect(result.items[0].code).toBeUndefined();
+  });
+
+  it('returns only the code suffix to the reservation’s authorized shop owner', async () => {
+    const { service, reservationRecord } = reservationFixture();
+
+    const result = await service.getOne(
+      { id: 'owner-id', role: 'SHOP_OWNER' } as never,
+      reservationRecord.publicId,
+    );
+
+    expect(result.code).toBe('••1234');
+  });
+
+  it('does not disclose reservation details to another shop owner', async () => {
+    const { service, reservationRecord } = reservationFixture();
+
+    await expect(service.getOne(
+      { id: 'another-owner', role: 'SHOP_OWNER' } as never,
+      reservationRecord.publicId,
+    )).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('rejects a slot whose shop does not own the requested listing', async () => {

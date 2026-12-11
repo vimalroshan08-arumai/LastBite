@@ -9,6 +9,7 @@ import { formatINR } from '../utils/currency.js'
 import { validateImageFile } from '../utils/imageFile.js'
 import { PwaInstallSettings } from '../pwa/PwaInstall.jsx'
 import { runExclusive } from '../utils/runExclusive.js'
+import { shouldLoadReservationDetails } from '../state/reservationDetails.js'
 
 const Area = lazy(() => import('recharts').then((module) => ({ default: module.Area })))
 const AreaChart = lazy(() => import('recharts').then((module) => ({ default: module.AreaChart })))
@@ -259,7 +260,7 @@ export function ReservationPage() {
     try {
       await runExclusive(submitting, setSaving, async () => {
         const order = await createReservation(listing.id, selectedPickupSlot, quantity)
-        navigate('/shopper/reservation-success', { state: { order } })
+        navigate('/shopper/reservation-success', { state: { reservationId: order.id } })
         toast.success('Your good find is reserved.')
       })
     } catch (requestError) {
@@ -277,10 +278,35 @@ export function ReservationPage() {
 
 export function ReservationSuccessPage() {
   const { state } = useLocation()
-  const { orders } = useApp()
-  const order = state?.order || orders[0]
-  if (!order) return <EmptyState title="No reservation to show yet" text="Find something on the rescue shelf and reserve a pickup." action="Browse food" to="/shopper/browse" />
-  return <div className="success-page"><span className="success-mark"><Check size={27} /></span><span className="section-eyebrow">Good find secured</span><h1>Your food has a new home.</h1><p className="success-lede">Show this collection code at the shop during your pickup window.</p><div className="collection-ticket"><div className="ticket-item"><img src={order.image} alt="" /><div><span>{order.shopName}</span><strong>{order.itemName}</strong></div></div><div className="ticket-code"><span>COLLECTION CODE</span><strong>{order.code}</strong></div><div className="ticket-meta"><div><span>Pickup</span><strong>{order.pickupWindow}</strong></div><div><span>Collect at</span><strong>{order.shopArea}, {order.district || DEFAULT_DISTRICT}, Tamil Nadu</strong></div></div><div className="ticket-bottom"><span>Pay at shop</span><strong>{formatINR(order.price)}</strong></div></div><div className="success-actions"><Link className="button button--green" to="/shopper/orders">View my orders <ArrowRight size={16} /></Link><Link className="button button--outline-dark" to="/shopper">Back to home</Link></div><p className="sample-data-note">Your reservation is stored with LastBite.</p></div>
+  const { orders, getReservation } = useApp()
+  const reservationId = state?.reservationId || state?.order?.id || orders[0]?.id
+  const order = orders.find((item) => item.id === reservationId)
+  const requestedId = useRef(null)
+  const [detailState, setDetailState] = useState({ id: null, status: 'idle', message: '' })
+  useEffect(() => {
+    if (!shouldLoadReservationDetails(reservationId, requestedId.current)) return
+    requestedId.current = reservationId
+    let active = true
+    setDetailState({ id: reservationId, status: 'loading', message: '' })
+    getReservation(reservationId)
+      .then(() => {
+        if (active) setDetailState({ id: reservationId, status: 'loaded', message: '' })
+      })
+      .catch((error) => {
+        if (active) {
+          const message = error.message || 'Reservation could not be loaded.'
+          setDetailState({ id: reservationId, status: 'error', message })
+          toast.error(message)
+        }
+      })
+    return () => { active = false }
+  }, [getReservation, reservationId])
+  if (!reservationId) return <EmptyState title="No reservation to show yet" text="Find something on the rescue shelf and reserve a pickup." action="Browse food" to="/shopper/browse" />
+  if (!order && detailState.id !== reservationId) return <div className="chart-loading">Loading reservation…</div>
+  if (!order && detailState.status === 'error') return <EmptyState title="We couldn’t find that reservation" text={detailState.message} action="View my orders" to="/shopper/orders" />
+  if (!order) return <div className="chart-loading">Loading reservation…</div>
+  const codeUnavailable = detailState.id === reservationId && detailState.status === 'loaded' && !order.code
+  return <div className="success-page"><span className="success-mark"><Check size={27} /></span><span className="section-eyebrow">Good find secured</span><h1>Your food has a new home.</h1><p className="success-lede">Show this collection code at the shop during your pickup window.</p><div className="collection-ticket"><div className="ticket-item"><img src={order.image} alt="" /><div><span>{order.shopName}</span><strong>{order.itemName}</strong></div></div><div className="ticket-code"><span>COLLECTION CODE</span><strong>{order.code || (codeUnavailable ? 'Unavailable' : detailState.status === 'error' ? 'Could not load' : 'Loading…')}</strong></div><div className="ticket-meta"><div><span>Pickup</span><strong>{order.pickupWindow}</strong></div><div><span>Collect at</span><strong>{order.shopArea}, {order.district || DEFAULT_DISTRICT}, Tamil Nadu</strong></div></div><div className="ticket-bottom"><span>Pay at shop</span><strong>{formatINR(order.price)}</strong></div></div>{detailState.status === 'error' && <p className="form-error" role="alert">{detailState.message}</p>}{codeUnavailable && <p className="form-error" role="status">The collection code is unavailable for this reservation.</p>}<div className="success-actions"><Link className="button button--green" to="/shopper/orders">View my orders <ArrowRight size={16} /></Link><Link className="button button--outline-dark" to="/shopper">Back to home</Link></div><p className="sample-data-note">Your reservation is stored with LastBite.</p></div>
 }
 
 export function OrdersPage() {
@@ -299,10 +325,16 @@ export function OrderDetailPage() {
   const { orders, getReservation, cancelReservation, reportReservation } = useApp()
   const order = orders.find((item) => item.id === orderId)
   const [loadError, setLoadError] = useState(null)
+  const requestedId = useRef(null)
+  const [detailsLoadedId, setDetailsLoadedId] = useState(null)
   useEffect(() => {
-    if (order) return
+    if (!shouldLoadReservationDetails(orderId, requestedId.current)) return
+    requestedId.current = orderId
     let active = true
     getReservation(orderId)
+      .then(() => {
+        if (active) setDetailsLoadedId(orderId)
+      })
       .catch((error) => {
         if (active) {
           setLoadError({ orderId, message: error.message || 'Reservation could not be loaded.' })
@@ -310,7 +342,7 @@ export function OrderDetailPage() {
         }
       })
     return () => { active = false }
-  }, [getReservation, order, orderId])
+  }, [getReservation, orderId])
   if (!order) return loadError?.orderId === orderId ? <EmptyState title="We couldn’t find that order" text={loadError.message} action="View my orders" to="/shopper/orders" /> : <div className="chart-loading">Loading reservation…</div>
   async function cancelOrder() {
     if (!window.confirm('Cancel this reservation? The food will return to the shelf.')) return
@@ -331,7 +363,8 @@ export function OrderDetailPage() {
       toast.error(error.message || 'Your report could not be submitted.')
     }
   }
-  return <div className="order-detail-page"><Link className="back-link" to="/shopper/orders"><ArrowLeft size={15} /> Back to my orders</Link><div className="order-detail-heading"><div><span className="section-eyebrow">Reservation {order.id}</span><h1>Order details</h1></div><span className={`status-tag status-tag--${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span></div><div className="order-detail-grid"><section className="order-detail-main"><img className="order-detail-image" src={order.image} alt={order.itemName} /><h2>{order.itemName}</h2><p>{order.shopName} · {order.shopArea}, {order.district || DEFAULT_DISTRICT}, Tamil Nadu</p><div className="collection-code-card"><span>COLLECTION CODE</span><strong>{order.code}</strong><small>Show this code at the shop counter.</small></div><div className="timeline"><div className="timeline-step is-done"><i /><div><strong>Reservation placed</strong><span>{order.date} · Confirmation saved</span></div></div><div className={order.status === 'Ready for Pickup' || order.status === 'Collected' ? 'timeline-step is-done' : 'timeline-step'}><i /><div><strong>Ready for pickup</strong><span>{order.pickupWindow}</span></div></div><div className={order.status === 'Collected' ? 'timeline-step is-done' : 'timeline-step'}><i /><div><strong>Collected</strong><span>Your shop confirms collection</span></div></div></div></section><aside className="order-detail-side"><h3>Pickup details</h3><span className="detail-subheading">When</span><p>{order.pickupWindow}</p><span className="detail-subheading">Where</span><p>{order.shopArea}, {order.district || DEFAULT_DISTRICT}, Tamil Nadu</p><span className="detail-subheading">Collection instructions</span><p>Ask for your LastBite order at the counter and show your code.</p><div className="price-breakdown"><div><span>Item total</span><span>{formatINR(order.price)}</span></div><div><span>You saved</span><span>−{formatINR(order.savings)}</span></div><div><strong>Pay at shop</strong><strong>{formatINR(order.price)}</strong></div></div><div className="order-impact-mini"><Leaf size={16} /><span>Estimated impact updates after collection is confirmed.</span></div><button className="button button--outline-dark button--full" onClick={() => toast('Shop contact information is not available yet.')}>Contact shop</button>{['Reserved', 'Ready for Pickup'].includes(order.status) && <button className="link-button order-cancel" onClick={cancelOrder}>Cancel reservation</button>}<button className="link-button order-cancel" onClick={reportIssue}>Report an issue</button></aside></div></div>
+  const codeUnavailable = detailsLoadedId === orderId && !order.code
+  return <div className="order-detail-page"><Link className="back-link" to="/shopper/orders"><ArrowLeft size={15} /> Back to my orders</Link><div className="order-detail-heading"><div><span className="section-eyebrow">Reservation {order.id}</span><h1>Order details</h1></div><span className={`status-tag status-tag--${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span></div><div className="order-detail-grid"><section className="order-detail-main"><img className="order-detail-image" src={order.image} alt={order.itemName} /><h2>{order.itemName}</h2><p>{order.shopName} · {order.shopArea}, {order.district || DEFAULT_DISTRICT}, Tamil Nadu</p>{order.code ? <div className="collection-code-card"><span>COLLECTION CODE</span><strong>{order.code}</strong><small>Show this code at the shop counter.</small></div> : <div className="collection-code-card"><span>COLLECTION CODE</span><strong>{codeUnavailable ? 'Unavailable' : loadError?.orderId === orderId ? 'Could not load' : 'Loading…'}</strong>{codeUnavailable && <small>The collection code is not available for this reservation.</small>}{loadError?.orderId === orderId && <small role="alert">{loadError.message}</small>}</div>}<div className="timeline"><div className="timeline-step is-done"><i /><div><strong>Reservation placed</strong><span>{order.date} · Confirmation saved</span></div></div><div className={order.status === 'Ready for Pickup' || order.status === 'Collected' ? 'timeline-step is-done' : 'timeline-step'}><i /><div><strong>Ready for pickup</strong><span>{order.pickupWindow}</span></div></div><div className={order.status === 'Collected' ? 'timeline-step is-done' : 'timeline-step'}><i /><div><strong>Collected</strong><span>Your shop confirms collection</span></div></div></div></section><aside className="order-detail-side"><h3>Pickup details</h3><span className="detail-subheading">When</span><p>{order.pickupWindow}</p><span className="detail-subheading">Where</span><p>{order.shopArea}, {order.district || DEFAULT_DISTRICT}, Tamil Nadu</p><span className="detail-subheading">Collection instructions</span><p>Ask for your LastBite order at the counter and show your code.</p><div className="price-breakdown"><div><span>Item total</span><span>{formatINR(order.price)}</span></div><div><span>You saved</span><span>−{formatINR(order.savings)}</span></div><div><strong>Pay at shop</strong><strong>{formatINR(order.price)}</strong></div></div><div className="order-impact-mini"><Leaf size={16} /><span>Estimated impact updates after collection is confirmed.</span></div><button className="button button--outline-dark button--full" onClick={() => toast('Shop contact information is not available yet.')}>Contact shop</button>{['Reserved', 'Ready for Pickup'].includes(order.status) && <button className="link-button order-cancel" onClick={cancelOrder}>Cancel reservation</button>}<button className="link-button order-cancel" onClick={reportIssue}>Report an issue</button></aside></div></div>
 }
 
 export function FavoritesPage() {

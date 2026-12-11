@@ -300,7 +300,7 @@ export function AppProvider({ children }) {
 
   const cancelReservation = useCallback(async (id) => {
     const updated = normalizeOrder(await api.reservations.cancel(id))
-    setOrders((current) => current.map((item) => item.id === id ? { ...item, ...updated } : item))
+    setOrders((current) => current.map((item) => item.id === id ? { ...item, ...updated, code: undefined } : item))
     await refreshData()
     return updated
   }, [refreshData])
@@ -310,7 +310,13 @@ export function AppProvider({ children }) {
       ? await api.reservations.ready(id)
       : await api.reservations.collect(id, collectionCode))
     setOrders((current) => current.map((item) => item.id === id
-      ? { ...item, ...updated, code: item.code }
+      ? {
+          ...item,
+          ...updated,
+          code: ['CANCELLED', 'EXPIRED', 'COLLECTED'].includes(updated.statusCode)
+            ? undefined
+            : item.code,
+        }
       : item))
     if (status === 'Collected') {
       const [summary, monthly, recent] = await Promise.all([
