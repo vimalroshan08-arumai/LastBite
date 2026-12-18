@@ -3,12 +3,10 @@
 .public-page, .auth-page { min-height: 100vh; background: var(--paper); }
 .public-nav { position: relative; z-index: 20; background: var(--paper); }
 .public-nav-inner { width: min(1320px, calc(100% - 64px)); min-height: 78px; margin: auto; display: flex; align-items: center; justify-content: space-between; }
-.brand { display: inline-flex; gap: 9px; align-items: center; color: var(--forest); text-decoration: none; font-weight: 700; font-size: 22px; letter-spacing: -1px; }
-.brand-mark { width: 33px; height: 33px; display: grid; place-items: center; border-radius: 50%; background: var(--lime); color: var(--forest); }
-.brand-period { color: var(--coral); }
-.brand--inverse { color: white; }
-.brand--inverse .brand-mark { background: var(--lime); }
-.brand--compact { width: 34px; height: 34px; }
+.brand { display: inline-flex; align-items: center; flex-shrink: 0; text-decoration: none; }
+.brand-image { display: block; width: auto; height: 38px; object-fit: contain; }
+.brand-image--mark { width: 34px; height: 34px; }
+.brand--inverse .brand-image { filter: brightness(0) invert(1); }
 .public-links { display: flex; align-items: center; gap: 30px; font-size: 14px; font-weight: 600; }
 .public-links a { text-decoration: none; }
 .public-links > a:not(.button):hover, .footer-column a:hover { color: var(--leaf); }
