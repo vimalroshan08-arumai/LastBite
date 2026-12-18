@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, Check, Eye, EyeOff, Leaf, MapPin, Menu, ShoppingBag, Store, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Brand } from '../components/Brand.jsx'
 import { useApp } from '../state/useApp.js'
 import { CATEGORIES, DEFAULT_CITY, TAMIL_NADU_DISTRICTS } from '../data/mockData.js'
-import { BrowsePage, ListingDetailPage } from './ShopperPages.jsx'
 import { GOOGLE_CLIENT_ID, loadGoogleIdentityServices } from '../utils/googleOAuth.js'
 import { isLocalDemoAuthEnabled } from '../utils/demoAuth.js'
 import { runExclusive } from '../utils/runExclusive.js'
 
 const heroImage = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=2200&q=88'
+const PublicShopperBrowsePage = lazy(() => import('./ShopperPages.jsx').then(({ BrowsePage }) => ({ default: BrowsePage })))
+const PublicShopperListingDetailPage = lazy(() => import('./ShopperPages.jsx').then(({ ListingDetailPage }) => ({ default: ListingDetailPage })))
 
 function PublicNav() {
   const [open, setOpen] = useState(false)
@@ -375,11 +376,11 @@ function AuthFrame({ children, title, subtitle, wide = false }) {
 }
 
 export function PublicBrowsePage() {
-  return <div className="public-page"><PublicNav /><main className="public-browse-frame"><BrowsePage /></main><PublicFooter /></div>
+  return <div className="public-page"><PublicNav /><main className="public-browse-frame"><PublicShopperBrowsePage /></main><PublicFooter /></div>
 }
 
 export function PublicListingDetailPage() {
-  return <div className="public-page"><PublicNav /><main className="public-listing-frame"><ListingDetailPage /></main><PublicFooter /></div>
+  return <div className="public-page"><PublicNav /><main className="public-listing-frame"><PublicShopperListingDetailPage /></main><PublicFooter /></div>
 }
 
 export function LegalPlaceholderPage() {

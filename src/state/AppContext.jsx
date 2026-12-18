@@ -63,10 +63,12 @@ export function AppProvider({ children }) {
   const [notifications, setNotifications] = useState([])
   const [unreadNotifications, setUnreadNotifications] = useState(0)
   const [ready, setReady] = useState(false)
+  const [workspaceLoading, setWorkspaceLoading] = useState(false)
   const [apiError, setApiError] = useState('')
   const clearSession = useCallback(() => {
     clearAccessToken()
     setUser(null)
+    setWorkspaceLoading(false)
     setListings([])
     setOrders([])
     setFavorites([])
@@ -155,8 +157,7 @@ export function AppProvider({ children }) {
         const session = await api.auth.refresh()
         if (!active) return
         setAccessToken(session.accessToken)
-        const result = await api.auth.session()
-        sessionUser = result.user
+        sessionUser = session.user
         setUser({
           id: sessionUser.id,
           role: frontendRole(sessionUser.role),
@@ -170,14 +171,21 @@ export function AppProvider({ children }) {
       }
 
       if (canLoadListings) {
-        try {
-          const response = await api.listings.list({ limit: 100, page: 1 })
-          if (!active) return
-          setListings(responseItems(response))
-          if (sessionUser) await hydratePrivateData(sessionUser)
-        } catch (error) {
-          if (active) setApiError(error.message)
+        const loads = [
+          api.listings.list({ limit: 100, page: 1 })
+            .then((response) => {
+              if (active) setListings(responseItems(response))
+            })
+            .catch((error) => {
+              if (active) setApiError(error.message)
+            }),
+        ]
+        if (sessionUser) {
+          loads.push(hydratePrivateData(sessionUser).catch((error) => {
+            if (active) setApiError(`Signed in, but account data could not be loaded: ${error.message}`)
+          }))
         }
+        await Promise.all(loads)
       }
       if (active) setReady(true)
     }
@@ -185,7 +193,7 @@ export function AppProvider({ children }) {
     return () => { active = false }
   }, [hydratePrivateData])
 
-  const authenticate = useCallback(async (result) => {
+  const authenticate = useCallback((result) => {
     setAccessToken(result.accessToken)
     const signedInUser = {
       id: result.user.id,
@@ -196,11 +204,12 @@ export function AppProvider({ children }) {
     }
     setUser(signedInUser)
     setApiError('')
-    try {
-      await hydratePrivateData(result.user)
-    } catch (error) {
-      setApiError(`Signed in, but account data could not be loaded: ${error.message}`)
-    }
+    setWorkspaceLoading(true)
+    void hydratePrivateData(result.user)
+      .catch((error) => {
+        setApiError(`Signed in, but account data could not be loaded: ${error.message}`)
+      })
+      .finally(() => setWorkspaceLoading(false))
     return signedInUser
   }, [hydratePrivateData])
 
@@ -501,6 +510,7 @@ export function AppProvider({ children }) {
     notifications,
     unreadNotifications,
     ready,
+    workspaceLoading,
     apiError,
     login,
     register,
@@ -536,7 +546,7 @@ export function AppProvider({ children }) {
     changePassword: api.auth.changePassword,
   }), [
     user, listings, orders, favorites, preferences, impact, monthlyImpact, recentImpact,
-    notifications, unreadNotifications, ready, apiError, login, register,
+    notifications, unreadNotifications, ready, workspaceLoading, apiError, login, register,
     googleLogin, localDemoLogin, logout, refreshData, searchListings, loadListing,
     toggleFavorite, createReservation, getReservation, cancelReservation,
     updateReservation, reportReservation, saveListing, changeListingStatus,

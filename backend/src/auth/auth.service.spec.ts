@@ -199,6 +199,19 @@ describe('AuthService registration and login', () => {
         remember: false,
       }, request, response);
       expect(result.user).toMatchObject({ id: user.id, role: UserRole.SHOPPER });
+      expect(prisma.user.findUnique).toHaveBeenNthCalledWith(1, {
+        where: { email: 'shopper@example.com' },
+        select: {
+          id: true,
+          email: true,
+          passwordHash: true,
+          role: true,
+          status: true,
+          deletedAt: true,
+          displayName: true,
+          phone: true,
+        },
+      });
 
       await expect(service.login({
         email: 'shopper@example.com',
@@ -240,6 +253,109 @@ describe('AuthService registration and login', () => {
         remember: false,
       }, request, response);
       expect(adminResult.user).toMatchObject({ id: admin.id, role: UserRole.ADMIN });
+    } finally {
+      await close();
+    }
+  });
+});
+
+describe('AuthService.refresh', () => {
+  it('returns the refreshed user while selecting only session-required account fields', async () => {
+    const stored = {
+      id: 'refresh-id',
+      familyId: 'family-id',
+      userId: 'shopper-id',
+      createdAt: new Date(Date.now() - 60_000),
+      expiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+      user: {
+        id: 'shopper-id',
+        email: 'shopper@example.com',
+        role: UserRole.SHOPPER,
+        displayName: 'A Shopper',
+        phone: '1234567890',
+        status: AccountStatus.ACTIVE,
+      },
+    };
+    const transaction = {
+      refreshToken: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        create: jest.fn().mockResolvedValue({}),
+      },
+    };
+    const prisma = {
+      refreshToken: { findUnique: jest.fn().mockResolvedValue(stored) },
+      $transaction: jest.fn((callback: (tx: typeof transaction) => Promise<unknown>) => callback(transaction)),
+    };
+    const { service, close } = await createAuthService(prisma);
+    const request = {
+      headers: { cookie: 'lastbite_refresh=opaque-refresh-token' },
+    } as unknown as Request;
+    const response = {
+      cookie: jest.fn(),
+      clearCookie: jest.fn(),
+    } as unknown as Response;
+
+    try {
+      const result = await service.refresh(request, response);
+
+      expect(result.user).toMatchObject({ id: stored.user.id, email: stored.user.email });
+      expect(prisma.refreshToken.findUnique).toHaveBeenCalledWith({
+        where: { tokenHash: expect.any(String) },
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              role: true,
+              displayName: true,
+              phone: true,
+              status: true,
+            },
+          },
+        },
+      });
+      expect(response.cookie).toHaveBeenCalledWith(
+        'lastbite_refresh',
+        expect.any(String),
+        expect.objectContaining({ httpOnly: true }),
+      );
+    } finally {
+      await close();
+    }
+  });
+});
+
+describe('AuthService.logout', () => {
+  it('clears the refresh cookie, revokes the stored token, and records the logout', async () => {
+    const prisma = {
+      refreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service, close } = await createAuthService(prisma);
+    const request = {
+      headers: { cookie: 'lastbite_refresh=opaque-refresh-token' },
+      ip: '127.0.0.1',
+    } as unknown as Request;
+    const response = { clearCookie: jest.fn() } as unknown as Response;
+
+    try {
+      await service.logout(request, response, {
+        id: 'shopper-id',
+        role: UserRole.SHOPPER,
+        email: 'shopper@example.com',
+        displayName: 'A Shopper',
+      });
+
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { tokenHash: expect.any(String), revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+      expect(response.clearCookie).toHaveBeenCalledWith(
+        'lastbite_refresh',
+        expect.objectContaining({ httpOnly: true, path: '/api/v1/auth' }),
+      );
+      expect(prisma.auditLog.create).toHaveBeenCalledTimes(1);
     } finally {
       await close();
     }

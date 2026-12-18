@@ -107,6 +107,16 @@ export class AuthService {
   async login(dto: LoginDto, request: Request, response: Response) {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.trim().toLowerCase() },
+      select: {
+        id: true,
+        email: true,
+        passwordHash: true,
+        role: true,
+        status: true,
+        deletedAt: true,
+        displayName: true,
+        phone: true,
+      },
     });
     const valid = user
       ? await bcrypt.compare(dto.password, user.passwordHash)
@@ -196,7 +206,18 @@ export class AuthService {
     const tokenHash = hashOpaqueToken(rawToken);
     const stored = await this.prisma.refreshToken.findUnique({
       where: { tokenHash },
-      include: { user: true },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            displayName: true,
+            phone: true,
+            status: true,
+          },
+        },
+      },
     });
     if (!stored) {
       response.clearCookie(REFRESH_COOKIE, this.cookieOptions());
