@@ -26,6 +26,10 @@ function formatConversationTime(date) {
 
 export function AssistantWidget() {
   const { user, ready } = useApp()
+  return <AssistantSession key={user?.id || 'guest'} user={user} ready={ready} />
+}
+
+function AssistantSession({ user, ready }) {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState([])
   const [conversationId, setConversationId] = useState(null)
@@ -39,23 +43,17 @@ export function AssistantWidget() {
   const inputRef = useRef(null)
   const toggleRef = useRef(null)
   const endRef = useRef(null)
-  const activeUserId = useRef(user?.id)
-  const previousUserId = useRef(user?.id)
+  const requestControllers = useRef(new Set())
+  const generation = useRef(0)
 
   useLayoutEffect(() => {
-    activeUserId.current = user?.id
-  }, [user?.id])
-
-  useEffect(() => {
-    if (previousUserId.current === user?.id) return
-    previousUserId.current = user?.id
-    setConversationId(null)
-    setMessages([])
-    setConversations([])
-    setShowHistory(false)
-    setError('')
-    setRetryText('')
-  }, [user?.id])
+    const controllers = requestControllers.current
+    return () => {
+      generation.current += 1
+      for (const controller of controllers) controller.abort()
+      controllers.clear()
+    }
+  }, [])
 
   useEffect(() => {
     if (open) inputRef.current?.focus()
@@ -88,11 +86,22 @@ export function AssistantWidget() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [open])
 
+  function createRequestController() {
+    const controller = new AbortController()
+    requestControllers.current.add(controller)
+    return controller
+  }
+
+  function isStale(controller, requestGeneration) {
+    return controller.signal.aborted || generation.current !== requestGeneration
+  }
+
   async function loadConversation(id) {
-    const requestUserId = user?.id
+    const requestGeneration = generation.current
+    const controller = createRequestController()
     try {
-      const result = await api.assistant.conversation(id)
-      if (activeUserId.current !== requestUserId) return
+      const result = await api.assistant.conversation(id, { signal: controller.signal })
+      if (isStale(controller, requestGeneration)) return
       setConversationId(id)
       setMessages(result.messages.map((message) => ({
         id: message.id,
@@ -103,8 +112,10 @@ export function AssistantWidget() {
       setShowHistory(false)
       setError('')
     } catch (requestError) {
-      if (activeUserId.current !== requestUserId) return
+      if (isStale(controller, requestGeneration)) return
       setError(requestError.message)
+    } finally {
+      requestControllers.current.delete(controller)
     }
   }
 
@@ -113,24 +124,32 @@ export function AssistantWidget() {
       setShowHistory(false)
       return
     }
-    const requestUserId = user?.id
+    const requestGeneration = generation.current
+    const controller = createRequestController()
     try {
-      const rows = await api.assistant.conversations()
-      if (activeUserId.current !== requestUserId) return
+      const rows = await api.assistant.conversations({ signal: controller.signal })
+      if (isStale(controller, requestGeneration)) return
       setConversations(rows)
       setShowHistory(true)
       setError('')
     } catch (requestError) {
-      if (activeUserId.current !== requestUserId) return
+      if (isStale(controller, requestGeneration)) return
       setError(requestError.message)
+    } finally {
+      requestControllers.current.delete(controller)
     }
   }
 
   function startNewConversation() {
+    generation.current += 1
+    for (const controller of requestControllers.current) controller.abort()
+    requestControllers.current.clear()
+    setBusy(false)
     setConversationId(null)
     setMessages([])
     setError('')
     setRetryText('')
+    setConversations([])
     setShowHistory(false)
     inputRef.current?.focus()
   }
@@ -147,10 +166,14 @@ export function AssistantWidget() {
     setRetryText('')
     setMessages((items) => [...items, { id: crypto.randomUUID(), role: 'user', content: message }])
     setBusy(true)
-    const requestUserId = user?.id
+    const requestGeneration = generation.current
+    const controller = createRequestController()
     try {
-      const result = await api.assistant.chat({ message, ...(conversationId ? { conversationId } : {}) })
-      if (activeUserId.current !== requestUserId) return
+      const result = await api.assistant.chat(
+        { message, ...(conversationId ? { conversationId } : {}) },
+        { signal: controller.signal },
+      )
+      if (isStale(controller, requestGeneration)) return
       if (result.conversationId) setConversationId(result.conversationId)
       setMessages((items) => [...items, {
         id: crypto.randomUUID(),
@@ -159,12 +182,15 @@ export function AssistantWidget() {
         pendingAction: result.pendingAction,
       }])
     } catch (requestError) {
-      if (activeUserId.current !== requestUserId) return
+      if (isStale(controller, requestGeneration)) return
       setError(requestError.message)
       setRetryText(message)
     } finally {
-      setBusy(false)
-      inputRef.current?.focus()
+      requestControllers.current.delete(controller)
+      if (!isStale(controller, requestGeneration)) {
+        setBusy(false)
+        inputRef.current?.focus()
+      }
     }
   }
 
@@ -172,32 +198,37 @@ export function AssistantWidget() {
     if (busy) return
     setBusy(true)
     setError('')
-    const requestUserId = user?.id
+    const requestGeneration = generation.current
+    const controller = createRequestController()
     try {
-      const result = await api.assistant.confirm(actionId)
-      if (activeUserId.current !== requestUserId) return
+      const result = await api.assistant.confirm(actionId, { signal: controller.signal })
+      if (isStale(controller, requestGeneration)) return
       setMessages((items) => [
         ...items.map((item) => item.pendingAction?.id === actionId ? { ...item, pendingAction: { ...item.pendingAction, completed: true } } : item),
         { id: crypto.randomUUID(), role: 'assistant', content: result.message },
       ])
     } catch (requestError) {
-      if (activeUserId.current !== requestUserId) return
+      if (isStale(controller, requestGeneration)) return
       setError(requestError.message)
     } finally {
-      setBusy(false)
+      requestControllers.current.delete(controller)
+      if (!isStale(controller, requestGeneration)) setBusy(false)
     }
   }
 
   async function clearConversation() {
-    const requestUserId = user?.id
+    const requestGeneration = generation.current
+    const controller = conversationId && user ? createRequestController() : null
     if (conversationId && user) {
       try {
-        await api.assistant.deleteConversation(conversationId)
-        if (activeUserId.current !== requestUserId) return
+        await api.assistant.deleteConversation(conversationId, { signal: controller.signal })
+        if (isStale(controller, requestGeneration)) return
       } catch (requestError) {
-        if (activeUserId.current !== requestUserId) return
+        if (isStale(controller, requestGeneration)) return
         setError(requestError.message)
         return
+      } finally {
+        requestControllers.current.delete(controller)
       }
     }
     startNewConversation()

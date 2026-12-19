@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, clearAccessToken, setAccessToken, uploadFile } from '../api/client.js'
 import { AppContext } from './appContext.js'
 import { frontendRole } from './roles.js'
@@ -65,7 +65,17 @@ export function AppProvider({ children }) {
   const [ready, setReady] = useState(false)
   const [workspaceLoading, setWorkspaceLoading] = useState(false)
   const [apiError, setApiError] = useState('')
+  const authChannel = useRef(null)
+  const authenticatedUserId = useRef(user?.id)
+  const authEpoch = useRef(0)
+
+  useLayoutEffect(() => {
+    authenticatedUserId.current = user?.id
+  }, [user?.id])
+
   const clearSession = useCallback(() => {
+    authEpoch.current += 1
+    authenticatedUserId.current = null
     clearAccessToken()
     setUser(null)
     setWorkspaceLoading(false)
@@ -86,7 +96,27 @@ export function AppProvider({ children }) {
     return () => window.removeEventListener('lastbite:auth-expired', clearSession)
   }, [clearSession])
 
-  const hydratePrivateData = useCallback(async (sessionUser) => {
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return undefined
+    const channel = new BroadcastChannel('lastbite-auth')
+    authChannel.current = channel
+    channel.onmessage = ({ data }) => {
+      const currentUserId = authenticatedUserId.current
+      if (!currentUserId) return
+      if (
+        (data?.type === 'logout' && data.userId === currentUserId)
+        || (data?.type === 'login' && data.userId && data.userId !== currentUserId)
+      ) {
+        clearSession()
+      }
+    }
+    return () => {
+      channel.close()
+      if (authChannel.current === channel) authChannel.current = null
+    }
+  }, [clearSession])
+
+  const hydratePrivateData = useCallback(async (sessionUser, requestEpoch = authEpoch.current) => {
     if (!sessionUser) return
     const role = frontendRole(sessionUser.role)
     if (role === 'admin') return
@@ -101,6 +131,7 @@ export function AppProvider({ children }) {
         api.impact.recent(),
         api.notifications.list(),
       ])
+      if (authEpoch.current !== requestEpoch || authenticatedUserId.current !== sessionUser.id) return
       const normalizedUser = normalizeProfile(sessionUser, profile, role)
       setUser(normalizedUser)
       setListings(listingRows)
@@ -123,6 +154,7 @@ export function AppProvider({ children }) {
       api.impact.recent(),
       api.notifications.list(),
     ])
+    if (authEpoch.current !== requestEpoch || authenticatedUserId.current !== sessionUser.id) return
     const normalizedUser = normalizeProfile(sessionUser, profile, role)
     setUser(normalizedUser)
     setFavorites(favoriteRows)
@@ -152,12 +184,16 @@ export function AppProvider({ children }) {
     let active = true
     async function bootstrap() {
       let sessionUser = null
+      let sessionEpoch = authEpoch.current
+      const bootstrapEpoch = authEpoch.current
       let canLoadListings = true
       try {
         const session = await api.auth.refresh()
-        if (!active) return
+        if (!active || authEpoch.current !== bootstrapEpoch) return
         setAccessToken(session.accessToken)
         sessionUser = session.user
+        sessionEpoch = ++authEpoch.current
+        authenticatedUserId.current = sessionUser.id
         setUser({
           id: sessionUser.id,
           role: frontendRole(sessionUser.role),
@@ -166,6 +202,7 @@ export function AppProvider({ children }) {
           phone: sessionUser.phone,
         })
       } catch (error) {
+        if (authEpoch.current !== bootstrapEpoch) return
         if (error?.status !== 401 && active) setApiError(error.message)
         if (!error?.status || error.status >= 500) canLoadListings = false
       }
@@ -181,8 +218,10 @@ export function AppProvider({ children }) {
             }),
         ]
         if (sessionUser) {
-          loads.push(hydratePrivateData(sessionUser).catch((error) => {
-            if (active) setApiError(`Signed in, but account data could not be loaded: ${error.message}`)
+          loads.push(hydratePrivateData(sessionUser, sessionEpoch).catch((error) => {
+            if (active && authEpoch.current === sessionEpoch) {
+              setApiError(`Signed in, but account data could not be loaded: ${error.message}`)
+            }
           }))
         }
         await Promise.all(loads)
@@ -202,14 +241,22 @@ export function AppProvider({ children }) {
       email: result.user.email,
       phone: result.user.phone,
     }
+    const requestEpoch = ++authEpoch.current
+    authenticatedUserId.current = signedInUser.id
     setUser(signedInUser)
+    authChannel.current?.postMessage({ type: 'login', userId: signedInUser.id })
     setApiError('')
+    setReady(true)
     setWorkspaceLoading(true)
-    void hydratePrivateData(result.user)
+    void hydratePrivateData(result.user, requestEpoch)
       .catch((error) => {
-        setApiError(`Signed in, but account data could not be loaded: ${error.message}`)
+        if (authEpoch.current === requestEpoch) {
+          setApiError(`Signed in, but account data could not be loaded: ${error.message}`)
+        }
       })
-      .finally(() => setWorkspaceLoading(false))
+      .finally(() => {
+        if (authEpoch.current === requestEpoch) setWorkspaceLoading(false)
+      })
     return signedInUser
   }, [hydratePrivateData])
 
@@ -259,6 +306,7 @@ export function AppProvider({ children }) {
   }, [authenticate])
 
   const logout = useCallback(async () => {
+    const userId = user?.id
     let failure
     try {
       await api.auth.logout()
@@ -266,9 +314,10 @@ export function AppProvider({ children }) {
       failure = error
     } finally {
       clearSession()
+      if (userId) authChannel.current?.postMessage({ type: 'logout', userId })
     }
     if (failure) throw failure
-  }, [clearSession])
+  }, [clearSession, user])
 
   const searchListings = useCallback(async (params) => {
     const response = await api.listings.list({ ...params, limit: 100 })

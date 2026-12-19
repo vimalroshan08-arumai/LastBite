@@ -1,19 +1,12 @@
 import { createApiBaseUrl } from './apiBaseUrl.js'
+import { ApiError, fetchApi } from './apiTransport.js'
 
 const API_BASE_URL = createApiBaseUrl(import.meta.env.VITE_API_BASE_URL)
-const API_REQUEST_TIMEOUT_MS = 60000
 
 let accessToken = null
 let refreshInFlight = null
 
-export class ApiError extends Error {
-  constructor(message, status, errors) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-    this.errors = errors
-  }
-}
+export { ApiError } from './apiTransport.js'
 
 export function setAccessToken(token) {
   accessToken = token || null
@@ -21,21 +14,6 @@ export function setAccessToken(token) {
 
 export function clearAccessToken() {
   accessToken = null
-}
-
-async function fetchApi(url, options) {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), API_REQUEST_TIMEOUT_MS)
-  try {
-    return await fetch(url, { ...options, signal: controller.signal })
-  } catch (error) {
-    const message = error?.name === 'AbortError'
-      ? 'The LastBite API did not respond in time. Please try again.'
-      : 'Unable to reach the LastBite API. Check your connection and try again.'
-    throw new ApiError(message, 0)
-  } finally {
-    clearTimeout(timeout)
-  }
 }
 
 async function refreshAccessToken() {
@@ -75,7 +53,7 @@ export async function apiRequest(path, options = {}, retry = true) {
       body: body !== undefined && !isFormData && typeof body !== 'string' ? JSON.stringify(body) : body,
     })
   } catch (error) {
-    if (error instanceof ApiError) throw error
+    if (error instanceof ApiError || options.signal?.aborted) throw error
     throw new ApiError('Unable to reach the LastBite API. Check your connection and try again.', 0)
   }
 
@@ -206,11 +184,11 @@ export const api = {
     readAll: () => apiRequest('/notifications/read-all', { method: 'POST' }),
   },
   assistant: {
-    chat: (body) => apiRequest('/assistant/chat', { method: 'POST', body }),
-    confirm: (id) => apiRequest(`/assistant/actions/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
-    conversations: () => apiRequest('/assistant/conversations'),
-    conversation: (id) => apiRequest(`/assistant/conversations/${encodeURIComponent(id)}`),
-    deleteConversation: (id) => apiRequest(`/assistant/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    chat: (body, options = {}) => apiRequest('/assistant/chat', { ...options, method: 'POST', body }),
+    confirm: (id, options = {}) => apiRequest(`/assistant/actions/${encodeURIComponent(id)}/confirm`, { ...options, method: 'POST' }),
+    conversations: (options = {}) => apiRequest('/assistant/conversations', options),
+    conversation: (id, options = {}) => apiRequest(`/assistant/conversations/${encodeURIComponent(id)}`, options),
+    deleteConversation: (id, options = {}) => apiRequest(`/assistant/conversations/${encodeURIComponent(id)}`, { ...options, method: 'DELETE' }),
   },
 }
 

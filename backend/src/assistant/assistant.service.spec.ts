@@ -177,6 +177,133 @@ describe('AssistantService', () => {
     expect(prisma.assistantMessage.findMany).not.toHaveBeenCalled();
   });
 
+  it('does not send, append to, or return history from another user’s conversation', async () => {
+    const conversationId = 'c8c0bbda-1000-4000-8000-000000000003';
+    const provider = { generate: jest.fn() };
+    const { service, prisma } = createService(provider);
+    prisma.assistantConversation.findFirst.mockResolvedValue(null);
+    const shopper = {
+      id: 'shopper-b-id',
+      role: UserRole.SHOPPER,
+      email: 'shopper-b@example.test',
+      displayName: 'Shopper B',
+    };
+
+    await expect(service.chat(shopper, { message: 'unique private message', conversationId }))
+      .rejects.toBeInstanceOf(NotFoundException);
+
+    expect(prisma.assistantConversation.findFirst).toHaveBeenCalledWith({
+      where: { id: conversationId, userId: shopper.id },
+    });
+    expect(prisma.assistantMessage.findMany).not.toHaveBeenCalled();
+    expect(prisma.assistantMessage.create).not.toHaveBeenCalled();
+    expect(provider.generate).not.toHaveBeenCalled();
+  });
+
+  it('builds provider context only from the owned conversation’s messages', async () => {
+    const conversationId = 'c8c0bbda-1000-4000-8000-000000000003';
+    const provider = {
+      generate: jest.fn().mockResolvedValue({
+        candidates: [{ content: { parts: [{ text: 'Private reply.' }] } }],
+      }),
+    };
+    const { service, prisma } = createService(provider);
+    prisma.assistantConversation.findFirst.mockResolvedValue({
+      id: conversationId,
+      userId: 'shopper-a-id',
+    });
+    prisma.assistantMessage.findMany.mockResolvedValue([
+      { role: 'user', content: 'Account A private marker' },
+    ]);
+    const shopper = {
+      id: 'shopper-a-id',
+      role: UserRole.SHOPPER,
+      email: 'shopper-a@example.test',
+      displayName: 'Shopper A',
+    };
+
+    await service.chat(shopper, { message: 'Continue', conversationId });
+
+    expect(prisma.assistantMessage.findMany).toHaveBeenCalledWith({
+      where: { conversationId },
+      orderBy: { createdAt: 'desc' },
+      take: 12,
+      select: { role: true, content: true },
+    });
+    expect(provider.generate).toHaveBeenCalledWith(
+      [
+        { role: 'user', parts: [{ text: 'Account A private marker' }] },
+        { role: 'user', parts: [{ text: 'Continue' }] },
+      ],
+      expect.any(String),
+    );
+  });
+
+  it('lists only the authenticated user’s conversations', async () => {
+    const { service, prisma } = createService({ generate: jest.fn() });
+    const shopper = {
+      id: 'shopper-b-id',
+      role: UserRole.SHOPPER,
+      email: 'shopper-b@example.test',
+      displayName: 'Shopper B',
+    };
+
+    await service.listConversations(shopper);
+
+    expect(prisma.assistantConversation.findMany).toHaveBeenCalledWith({
+      where: { userId: shopper.id },
+      orderBy: { updatedAt: 'desc' },
+      take: 20,
+      select: { id: true, createdAt: true, updatedAt: true },
+    });
+  });
+
+  it('does not delete another user’s conversation', async () => {
+    const conversationId = 'c8c0bbda-1000-4000-8000-000000000003';
+    const { service, prisma } = createService({ generate: jest.fn() });
+    prisma.assistantConversation.findFirst.mockResolvedValue(null);
+    const shopper = {
+      id: 'shopper-b-id',
+      role: UserRole.SHOPPER,
+      email: 'shopper-b@example.test',
+      displayName: 'Shopper B',
+    };
+
+    await expect(service.deleteConversation(shopper, conversationId))
+      .rejects.toBeInstanceOf(NotFoundException);
+
+    expect(prisma.assistantConversation.findFirst).toHaveBeenCalledWith({
+      where: { id: conversationId, userId: shopper.id },
+    });
+    expect(prisma.assistantConversation.delete).not.toHaveBeenCalled();
+  });
+
+  it('does not confirm another user’s pending assistant action', async () => {
+    const { service, prisma, reservations } = createService({ generate: jest.fn() });
+    prisma.assistantPendingAction.findFirst.mockResolvedValue(null);
+    const shopper = {
+      id: 'shopper-b-id',
+      role: UserRole.SHOPPER,
+      email: 'shopper-b@example.test',
+      displayName: 'Shopper B',
+    };
+
+    await expect(service.confirmAction(shopper, 'pending-action-id'))
+      .rejects.toBeInstanceOf(NotFoundException);
+
+    expect(prisma.assistantPendingAction.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'pending-action-id',
+        userId: shopper.id,
+        confirmedAt: null,
+        expiresAt: { gt: expect.any(Date) },
+      },
+    });
+    expect(prisma.assistantPendingAction.updateMany).not.toHaveBeenCalled();
+    expect(prisma.assistantMessage.createMany).not.toHaveBeenCalled();
+    expect(reservations.create).not.toHaveBeenCalled();
+  });
+
   it('does not create a reservation until the pending action is confirmed', async () => {
     const listingId = 'c8c0bbda-1000-4000-8000-000000000001';
     const pickupSlotId = 'c8c0bbda-1000-4000-8000-000000000002';
