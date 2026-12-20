@@ -1,5 +1,5 @@
 import { lazy, useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowRight, ArrowUpRight, Check, Eye, EyeOff, Leaf, MapPin, Menu, ShoppingBag, Store, X } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, Eye, EyeOff, Leaf, MapPin, Menu, ShoppingBag, Store, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Brand } from '../components/Brand.jsx'
@@ -41,9 +41,8 @@ function PublicFooter() {
     <footer className="public-footer">
       <div className="footer-main">
         <div className="footer-brand-block"><Brand inverse /><p>Good food, shared locally.<br />Less waste, one pickup at a time.</p></div>
-        <div className="footer-column"><strong>Explore</strong><a href="/#how-it-works">About</a><a href="/#how-it-works">How it works</a><a href="/#for-shops">For shops</a><Link to="/browse">Browse food</Link></div>
-        <div className="footer-column"><strong>Help</strong><a href="tel:+919487620467">Call customer care</a><a href="tel:+919487620467">+91 9487620467</a></div>
-        <div className="footer-column"><strong>Good to know</strong><Link to="/legal/terms">Terms</Link><Link to="/legal/privacy">Privacy</Link><a href="https://www.instagram.com/" target="_blank" rel="noreferrer">Instagram <ArrowUpRight size={13} /></a></div>
+        <div className="footer-column"><strong>Explore</strong><a href="/#how-it-works">How it works</a><a href="/#for-shops">For shops</a><Link to="/browse">Browse food</Link></div>
+        <div className="footer-column"><strong>Good to know</strong><Link to="/legal/terms">Terms</Link><Link to="/legal/privacy">Privacy</Link></div>
       </div>
       <div className="footer-bottom"><span>© 2026 LastBite.</span><span>Impact estimates are illustrative.</span><a href="https://unsplash.com" target="_blank" rel="noreferrer">Food photography via Unsplash</a></div>
     </footer>
@@ -55,16 +54,15 @@ export function LandingPage() {
     <div className="public-page">
       <PublicNav />
       <main>
-        <section className="landing-hero" style={{ '--hero-image': `url("${heroImage}")` }}>
+        <section className="landing-hero">
           <div className="landing-hero-content">
-            <p className="hero-location"><MapPin size={15} /> A better kind of local shopping</p>
-            <h1>Good food.<br /><span>One more chance.</span></h1>
-            <p className="hero-copy">Find the lovely things local shops have left at the end of the day. Reserve for less, pick up nearby, and help good food find a table.</p>
-            <div className="hero-actions"><Link className="button button--lime" to="/browse">Explore food <ArrowRight size={17} /></Link><Link className="button button--outline-light" to="/get-started">Get started <ArrowUpRight size={16} /></Link></div>
-            <div className="hero-footnote"><span className="hero-footnote-dot" /> Fresh finds in Tamil Nadu <span className="hero-footnote-divider">·</span> Local surplus marketplace</div>
+            <p className="hero-location"><MapPin size={15} /> Surplus from local shops</p>
+            <h1>Good food.<br /><span>Ready for pickup.</span></h1>
+            <p className="hero-copy">Browse surplus from nearby shops, reserve a listing, then collect it during the pickup window shown.</p>
+            <div className="hero-actions"><Link className="button button--green" to="/browse">Browse listings <ArrowRight size={17} /></Link><Link className="button button--outline-dark" to="/get-started">Get started <ArrowUpRight size={16} /></Link></div>
+            <div className="hero-footnote"><span className="hero-footnote-dot" /> Local food listings <span className="hero-footnote-divider">·</span> Shop-set pickup windows</div>
           </div>
-          <div className="hero-photo-credit">Seasonal market produce</div>
-          <a className="hero-scroll" href="#how-it-works"><ArrowDown size={16} /> Scroll to see how</a>
+          <div className="landing-hero-visual"><img src={heroImage} alt="Fresh produce at a local market" /></div>
         </section>
 
         <section className="intro-strip" id="how-it-works">
@@ -75,25 +73,25 @@ export function LandingPage() {
         <section className="steps-section">
           <div className="section-heading"><span>Three easy steps</span><h2>From surplus to supper.</h2></div>
           <div className="steps-grid">
-            <article className="step-item"><span className="step-index">01</span><ShoppingBag size={21} /><h3>Shops share what’s left</h3><p>Local favorites list fresh surplus with clear pickup times and honest prices.</p></article>
-            <article className="step-item"><span className="step-index">02</span><Check size={21} /><h3>You reserve a good find</h3><p>Choose what you want and when you can collect it. Your spot is held.</p></article>
-            <article className="step-item"><span className="step-index">03</span><Leaf size={21} /><h3>Pick up. Feel good.</h3><p>Collect from the shop and see the difference your little rescue made.</p></article>
+            <article className="step-item"><span className="step-index">01</span><ShoppingBag size={21} /><h3>Shops list surplus</h3><p>Each listing shows the food, price, and pickup window set by the shop.</p></article>
+            <article className="step-item"><span className="step-index">02</span><Check size={21} /><h3>Reserve a listing</h3><p>Choose a listing that works for you and reserve it through LastBite.</p></article>
+            <article className="step-item"><span className="step-index">03</span><Leaf size={21} /><h3>Collect from the shop</h3><p>Pick up your reservation during the window shown on the listing.</p></article>
           </div>
         </section>
 
         <section className="shopper-benefits">
-          <div className="benefits-intro"><span>For your table</span><h2>More good food.<br />Less at checkout.</h2><p>Pick up something nearby, spend less than the usual shelf price, and keep a local shop in your rotation.</p></div>
+          <div className="benefits-intro"><span>For your table</span><h2>Find nearby food.<br />Check the price first.</h2><p>Compare the listed price and pickup details before you reserve food from a local shop.</p></div>
           <div className="benefit-list"><article><strong>01</strong><div><h3>Better value, plainly shown</h3><p>See the original and LastBite price before you reserve.</p></div></article><article><strong>02</strong><div><h3>Pickup that fits today</h3><p>Each listing shows its collection window and shop location up front.</p></div></article><article><strong>03</strong><div><h3>Local finds, not mystery bags</h3><p>Know what’s inside, what allergens are listed, and how much is left.</p></div></article></div>
         </section>
 
         <section className="landing-market" id="for-shops">
           <div className="market-image"><img src="https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=1200&q=85" alt="Freshly baked bread on a bakery counter" loading="lazy" /></div>
-          <div className="market-copy"><span>For the neighborhood shops</span><h2>Make a little more of what you made.</h2><p>Turn end-of-day surplus into new customers, extra sales, and less food left behind. Listing takes a few minutes; collection details stay in your hands.</p><Link className="button button--green" to="/register/shop">List your first surplus <ArrowRight size={16} /></Link><div className="market-note"><Store size={17} /><span>For bakeries, grocers, cafés, and more.</span></div></div>
+          <div className="market-copy"><span>For neighborhood shops</span><h2>List surplus for local pickup.</h2><p>Add food that is available, set its price and pickup window, and let shoppers reserve it for collection from your shop.</p><Link className="button button--green" to="/register/shop">List surplus <ArrowRight size={16} /></Link><div className="market-note"><Store size={17} /><span>For bakeries, grocers, cafés, and more.</span></div></div>
         </section>
 
-        <section className="impact-band"><div><span>Small pickups, meaningful change</span><h2>Rescue dinner.<br />Keep good food in the picture.</h2></div><div className="impact-band-stat"><span>Every order adds up</span><strong><Leaf size={22} /> Less food wasted</strong><p>Your impact view keeps track of rescued weight, savings, and estimated emissions avoided. Demo values are clearly marked.</p><Link className="text-link text-link--light" to="/get-started">See how it works <ArrowRight size={16} /></Link></div></section>
+        <section className="impact-band"><div><span>Pickup and impact</span><h2>Track the impact of your pickups.</h2></div><div className="impact-band-stat"><span>Your account includes</span><strong><Leaf size={22} /> Pickup impact estimates</strong><p>Your impact view tracks rescued weight, savings, and estimated emissions avoided. Demo values are clearly marked.</p><Link className="text-link text-link--light" to="/get-started">Create an account <ArrowRight size={16} /></Link></div></section>
 
-        <section className="landing-close"><p>There’s something good around the corner.</p><Link className="button button--green" to="/browse">Find it nearby <ArrowRight size={16} /></Link></section>
+        <section className="landing-close"><p>Browse what local shops have available.</p><Link className="button button--green" to="/browse">Browse listings <ArrowRight size={16} /></Link></section>
       </main>
       <PublicFooter />
     </div>

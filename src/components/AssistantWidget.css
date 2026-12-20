@@ -240,7 +240,8 @@
   clip-path: inset(50%);
 }
 @media (max-width: 600px) {
-  .assistant-launcher { right: 16px; bottom: 16px; }
+  .assistant-launcher { right: 16px; bottom: 16px; width: 52px; height: 52px; justify-content: center; padding: 0; }
+  .assistant-launcher > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
   .assistant-panel {
     inset: 0;
     width: 100%;

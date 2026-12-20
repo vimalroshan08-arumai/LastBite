@@ -97,7 +97,9 @@ function App() {
 
 function ApiErrorBanner() {
   const { apiError, ready } = useApp()
-  if (!ready || !apiError) return null
+  const { pathname } = useLocation()
+  const pageShowsServiceError = pathname === '/' || pathname === '/browse' || pathname === '/shopper/browse'
+  if (!ready || !apiError || pageShowsServiceError) return null
   return <div className="api-error-banner" role="alert">LastBite could not load current service data: {apiError}</div>
 }
 
