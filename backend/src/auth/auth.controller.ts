@@ -7,7 +7,6 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
@@ -16,6 +15,8 @@ import { DemoAuthGuard } from './demo-auth.guard';
 import {
   ChangePasswordDto,
   ForgotPasswordDto,
+  GoogleOAuthDto,
+  GoogleShopRegistrationDto,
   LoginDto,
   ResetPasswordDto,
   ShopRegistrationDto,
@@ -30,7 +31,6 @@ import { JwtAuthGuard } from '../shared/jwt-auth.guard';
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
-    private readonly config: ConfigService,
   ) {}
 
   @Post('register/shopper')
@@ -131,12 +131,23 @@ export class AuthController {
   }
 
   @Post('oauth/google')
-  googleOAuthPlaceholder() {
-    return {
-      status: 'planned',
-      configured: Boolean(this.config.get<string>('GOOGLE_CLIENT_ID')),
-      message: 'Google token exchange is not enabled yet.',
-    };
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  googleOAuth(
+    @Body() dto: GoogleOAuthDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.auth.googleLogin(dto.credential, dto.role, request, response);
+  }
+
+  @Post('oauth/google/shop')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  googleShopRegistration(
+    @Body() dto: GoogleShopRegistrationDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.auth.registerGoogleShop(dto.credential, dto, request, response);
   }
 
   @Get('session')

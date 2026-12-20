@@ -292,9 +292,15 @@ export function AppProvider({ children }) {
     return authenticate(result)
   }, [authenticate])
 
-  const googleLogin = useCallback(async (credential) => {
-    const result = await api.auth.google(credential)
+  const googleLogin = useCallback(async (credential, role) => {
+    const result = await api.auth.google(credential, role)
     if (!result.accessToken) throw new Error(result.message || 'Google sign-in is not configured.')
+    return authenticate(result)
+  }, [authenticate])
+
+  const googleRegisterShop = useCallback(async (details) => {
+    const result = await api.auth.googleRegisterShop(details)
+    if (!result.accessToken) throw new Error(result.message || 'Google shop registration failed.')
     return authenticate(result)
   }, [authenticate])
 
@@ -564,6 +570,7 @@ export function AppProvider({ children }) {
     login,
     register,
     googleLogin,
+    googleRegisterShop,
     localDemoLogin,
     logout,
     refreshData,
@@ -596,7 +603,7 @@ export function AppProvider({ children }) {
   }), [
     user, listings, orders, favorites, preferences, impact, monthlyImpact, recentImpact,
     notifications, unreadNotifications, ready, workspaceLoading, apiError, login, register,
-    googleLogin, localDemoLogin, logout, refreshData, searchListings, loadListing,
+    googleLogin, googleRegisterShop, localDemoLogin, logout, refreshData, searchListings, loadListing,
     toggleFavorite, createReservation, getReservation, cancelReservation,
     updateReservation, reportReservation, saveListing, changeListingStatus,
     deleteListing, uploadListingImage, uploadShopImage, removeShopImage,

@@ -5,7 +5,7 @@ import toast from 'react-hot-toast'
 import { Brand } from '../components/Brand.jsx'
 import { useApp } from '../state/useApp.js'
 import { CATEGORIES, DEFAULT_CITY, TAMIL_NADU_DISTRICTS } from '../data/mockData.js'
-import { GOOGLE_CLIENT_ID, loadGoogleIdentityServices } from '../utils/googleOAuth.js'
+import { GOOGLE_CLIENT_ID, decodeGoogleCredential, loadGoogleIdentityServices } from '../utils/googleOAuth.js'
 import { isLocalDemoAuthEnabled } from '../utils/demoAuth.js'
 import { runExclusive } from '../utils/runExclusive.js'
 
@@ -139,13 +139,18 @@ export function SignInPage() {
             return
           }
           setGoogleLoading(true)
-          googleLogin(credential)
+          googleLogin(credential, role)
             .then(() => {
               toast.success('Signed in with Google.')
               const next = location.state?.from
               navigate(typeof next === 'string' && next.startsWith('/') ? next : role === 'shop' ? '/shop/profile' : '/shopper/profile')
             })
             .catch((error) => {
+              if (role === 'shop' && error.status === 409 && error.message === 'Complete shop details to create your LastBite shop account.') {
+                sessionStorage.setItem('lastbite_google_shop_credential', credential)
+                navigate('/register/shop?oauth=google', { replace: true })
+                return
+              }
               toast.error(error.message || 'Google sign-in is unavailable.')
             })
             .finally(() => setGoogleLoading(false))
@@ -210,11 +215,15 @@ export function SignInPage() {
 export function RegisterPage() {
   const { role = 'shopper' } = useParams()
   const isShop = role === 'shop'
+  const [params] = useSearchParams()
+  const googleShop = isShop && params.get('oauth') === 'google'
+  const googleCredential = googleShop ? sessionStorage.getItem('lastbite_google_shop_credential') : null
+  const googleProfile = googleCredential ? decodeGoogleCredential(googleCredential) : null
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
-  const { register } = useApp()
+  const { register, googleRegisterShop } = useApp()
   const submitting = useRef(false)
 
   async function submit(event) {
@@ -227,12 +236,26 @@ export function RegisterPage() {
     }
     const data = Object.fromEntries(new FormData(event.currentTarget).entries())
     if (!/^\S+@\S+\.\S+$/.test(data.email)) return setError('Enter a valid email address.')
-    if (data.password !== data.confirmPassword) return setError('Those passwords don’t match yet.')
-    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/.test(data.password)) return setError('Use at least 8 characters, including a letter and a number.')
+    if (!googleShop && data.password !== data.confirmPassword) return setError('Those passwords don’t match yet.')
+    if (!googleShop && !/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/.test(data.password)) return setError('Use at least 8 characters, including a letter and a number.')
     if (!data.terms) return setError('Please accept the terms to continue.')
     try {
       await runExclusive(submitting, setLoading, async () => {
-        await register({ ...data, role })
+        if (googleShop) {
+          if (!googleCredential) throw new Error('Your Google sign-in expired. Please continue with Google again.')
+          await googleRegisterShop({
+            credential: googleCredential,
+            shopName: data.shopName,
+            ownerName: data.ownerName,
+            phone: data.phone,
+            address: data.address,
+            city: data.city,
+            category: data.category,
+          })
+          sessionStorage.removeItem('lastbite_google_shop_credential')
+        } else {
+          await register({ ...data, role })
+        }
         toast.success('Your account has been created.')
         navigate(`/onboarding/${role}`)
       })
@@ -241,7 +264,7 @@ export function RegisterPage() {
     }
   }
 
-  return <AuthFrame title={isShop ? 'Open your shop.' : 'Join the good find.'} subtitle={isShop ? 'Set up your shop account to start sharing surplus.' : 'Create an account and find something good nearby.'} wide><form className="form-stack register-form" onSubmit={submit} noValidate aria-busy={loading}><div className="form-grid">{isShop && <label>Shop name<input name="shopName" required placeholder="Your shop name" autoComplete="organization" /></label>}<label>{isShop ? 'Owner name' : 'Full name'}<input name={isShop ? 'ownerName' : 'fullName'} required autoComplete="name" placeholder="Your name" /></label><label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label><label>Phone number<input name="phone" type="tel" required autoComplete="tel" placeholder="(555) 000-0000" /></label>{isShop ? <><label>Shop address<input name="address" required autoComplete="street-address" placeholder="Street and neighborhood" /></label><DistrictSelect label="City" name="city" /><label>Shop category<select name="category" required defaultValue=""><option value="" disabled>Choose a category</option><option>Bakery</option><option>Grocery</option><option>Cafe</option><option>Restaurant</option><option>Farm shop</option><option>Other</option></select></label></> : <DistrictSelect label="City or district" name="city" />}<label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><label>Confirm password<input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" placeholder="Enter it again" /></label></div>{isShop && <p className="notice-line"><Store size={16} /> Shop accounts begin pending verification. A verified shop can publish public listings.</p>}<label className="check-label terms-check"><input type="checkbox" name="terms" /> I agree to the <Link to="/legal/terms">Terms</Link> and <Link to="/legal/privacy">Privacy Policy</Link>.</label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button--green button--full" type="submit" disabled={loading} aria-busy={loading}>{loading ? 'Creating account…' : `Create ${isShop ? 'shop ' : ''}account`} {!loading && <ArrowRight size={16} />}</button></form><p className="auth-switch">Already have an account? <Link to={`/sign-in?role=${role}`}>Sign in</Link></p></AuthFrame>
+  return <AuthFrame title={googleShop ? 'Finish setting up your shop.' : isShop ? 'Open your shop.' : 'Join the good find.'} subtitle={googleShop ? 'Add your shop details to continue with Google.' : isShop ? 'Set up your shop account to start sharing surplus.' : 'Create an account and find something good nearby.'} wide><form className="form-stack register-form" onSubmit={submit} noValidate aria-busy={loading}><div className="form-grid">{isShop && <label>Shop name<input name="shopName" required placeholder="Your shop name" autoComplete="organization" /></label>}<label>{isShop ? 'Owner name' : 'Full name'}<input name={isShop ? 'ownerName' : 'fullName'} required autoComplete="name" defaultValue={googleShop ? googleProfile?.name : undefined} placeholder="Your name" /></label><label>Email address<input name="email" type="email" required autoComplete="email" defaultValue={googleShop ? googleProfile?.email : undefined} readOnly={googleShop} placeholder="you@example.com" /></label><label>Phone number<input name="phone" type="tel" required autoComplete="tel" placeholder="(555) 000-0000" /></label>{isShop ? <><label>Shop address<input name="address" required autoComplete="street-address" placeholder="Street and neighborhood" /></label><DistrictSelect label="City" name="city" /><label>Shop category<select name="category" required defaultValue=""><option value="" disabled>Choose a category</option><option>Bakery</option><option>Grocery</option><option>Cafe</option><option>Restaurant</option><option>Farm shop</option><option>Other</option></select></label></> : <DistrictSelect label="City or district" name="city" />}{!googleShop && <><label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /><button type="button" className="field-action" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label><label>Confirm password<input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" placeholder="Enter it again" /></label></>}</div>{isShop && <p className="notice-line"><Store size={16} /> Shop accounts begin pending verification. A verified shop can publish public listings.</p>}<label className="check-label terms-check"><input type="checkbox" name="terms" /> I agree to the <Link to="/legal/terms">Terms</Link> and <Link to="/legal/privacy">Privacy Policy</Link>.</label>{error && <p className="form-error" role="alert">{error}</p>}{googleShop && !googleCredential && <p className="form-error" role="alert">Google sign-in expired. <Link to="/sign-in?role=shop">Continue with Google again</Link>.</p>}<button className="button button--green button--full" type="submit" disabled={loading || (googleShop && !googleCredential)} aria-busy={loading}>{loading ? 'Creating account…' : `Create ${isShop ? 'shop ' : ''}account`} {!loading && <ArrowRight size={16} />}</button></form><p className="auth-switch">Already have an account? <Link to={`/sign-in?role=${role}`}>Sign in</Link></p></AuthFrame>
 }
 
 export function ForgotPasswordPage() {

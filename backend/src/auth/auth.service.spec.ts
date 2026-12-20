@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { OAuth2Client } from 'google-auth-library';
 import { AccountStatus, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
@@ -15,7 +16,7 @@ async function createAuthService(prisma: Record<string, unknown>) {
       { provide: PrismaService, useValue: prisma },
       { provide: JwtService, useValue: { signAsync: jest.fn().mockResolvedValue('access-token') } },
       { provide: ConfigService, useValue: {
-        get: jest.fn((key: string) => key === 'ACCESS_TOKEN_SECONDS' ? 900 : 30),
+        get: jest.fn((key: string) => key === 'ACCESS_TOKEN_SECONDS' ? 900 : key === 'GOOGLE_CLIENT_ID' ? 'test-google-client-id' : 30),
         getOrThrow: jest.fn().mockReturnValue('test-access-secret'),
       } },
     ],
@@ -253,6 +254,141 @@ describe('AuthService registration and login', () => {
         remember: false,
       }, request, response);
       expect(adminResult.user).toMatchObject({ id: admin.id, role: UserRole.ADMIN });
+    } finally {
+      await close();
+    }
+  });
+});
+
+describe('AuthService Google OAuth', () => {
+  const request = { headers: {}, ip: '127.0.0.1' } as unknown as Request;
+  const identity = {
+    email: 'google@example.com',
+    email_verified: true,
+    name: 'Google User',
+    sub: 'google-subject-id',
+    iss: 'https://accounts.google.com',
+    aud: 'test-google-client-id',
+    exp: String(Math.floor(Date.now() / 1000) + 3600),
+  };
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('validates the Google audience and creates a verified shopper account', async () => {
+    const verify = jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+      getPayload: () => identity,
+    } as never);
+    const user = {
+      id: 'google-shopper-id', email: identity.email, role: UserRole.SHOPPER,
+      displayName: identity.name, phone: null,
+    };
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(user) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      refreshToken: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service, close } = await createAuthService(prisma);
+    const response = { cookie: jest.fn() } as unknown as Response;
+    try {
+      const result = await service.googleLogin('signed-google-id-token', UserRole.SHOPPER, request, response);
+      expect(verify).toHaveBeenCalledWith({ idToken: 'signed-google-id-token', audience: 'test-google-client-id' });
+      expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          email: identity.email,
+          role: UserRole.SHOPPER,
+          emailVerifiedAt: expect.any(Date),
+          shopperProfile: { create: { city: 'Coimbatore', district: 'Coimbatore' } },
+        }),
+      }));
+      expect(result.user).toMatchObject({ email: identity.email, role: UserRole.SHOPPER });
+    } finally {
+      await close();
+    }
+  });
+
+  it('rejects an unverified Google email before creating an account', async () => {
+    jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+      getPayload: () => ({ ...identity, email_verified: false }),
+    } as never);
+    const prisma = { user: { findUnique: jest.fn(), create: jest.fn() } };
+    const { service, close } = await createAuthService(prisma);
+    try {
+      await expect(service.googleLogin('invalid-token', UserRole.SHOPPER, request, {} as Response))
+        .rejects.toThrow('Google must provide a verified email address and profile name.');
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    } finally {
+      await close();
+    }
+  });
+
+  it('requires shop details before creating a new shop-owner account', async () => {
+    jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+      getPayload: () => identity,
+    } as never);
+    const prisma = { user: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() } };
+    const { service, close } = await createAuthService(prisma);
+    try {
+      await expect(service.googleLogin('signed-google-id-token', UserRole.SHOP_OWNER, request, {} as Response))
+        .rejects.toThrow('Complete shop details to create your LastBite shop account.');
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    } finally {
+      await close();
+    }
+  });
+
+  it('creates a verified pending shop owner from Google after collecting shop details', async () => {
+    jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+      getPayload: () => identity,
+    } as never);
+    const user = {
+      id: 'google-shop-id', email: identity.email, role: UserRole.SHOP_OWNER,
+      displayName: 'Shop Owner', phone: '9876543210',
+    };
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(user) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      refreshToken: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service, close } = await createAuthService(prisma);
+    const response = { cookie: jest.fn() } as unknown as Response;
+    try {
+      const result = await service.registerGoogleShop('signed-google-id-token', {
+        shopName: 'Green Basket', ownerName: 'Shop Owner', phone: '9876543210',
+        address: 'Main Road', city: 'Coimbatore', category: 'Grocery',
+      }, request, response);
+      const createData = prisma.user.create.mock.calls[0][0].data;
+      expect(createData).toMatchObject({ email: identity.email, role: UserRole.SHOP_OWNER, emailVerifiedAt: expect.any(Date) });
+      expect(createData.shop.create).toMatchObject({
+        name: 'Green Basket', verificationStatus: 'PENDING',
+        profile: { create: { foodCategories: ['Grocery'] } },
+      });
+      expect(result.user).toMatchObject({ email: identity.email, role: UserRole.SHOP_OWNER });
+    } finally {
+      await close();
+    }
+  });
+
+  it('signs in an existing active shop-owner account without changing its role', async () => {
+    jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
+      getPayload: () => identity,
+    } as never);
+    const user = {
+      id: 'existing-google-shop-id', email: identity.email, role: UserRole.SHOP_OWNER,
+      status: AccountStatus.ACTIVE, deletedAt: null, displayName: 'Shop Owner',
+      phone: '9876543210', emailVerifiedAt: new Date(),
+    };
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(user), create: jest.fn(), update: jest.fn() },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      refreshToken: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service, close } = await createAuthService(prisma);
+    const response = { cookie: jest.fn() } as unknown as Response;
+    try {
+      const result = await service.googleLogin('signed-google-id-token', UserRole.SHOP_OWNER, request, response);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(result.user).toMatchObject({ id: user.id, role: UserRole.SHOP_OWNER });
     } finally {
       await close();
     }

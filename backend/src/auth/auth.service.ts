@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { OAuth2Client } from 'google-auth-library';
 import { AccountStatus, Prisma, UserRole } from '@prisma/client';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
@@ -127,6 +128,121 @@ export class AuthService {
     }
     await this.audit(user.id, 'auth.login', 'User', user.id, request);
     return this.startSession(user, response, dto.remember);
+  }
+
+  async googleLogin(
+    credential: string,
+    role: 'SHOPPER' | 'SHOP_OWNER',
+    request: Request,
+    response: Response,
+  ) {
+    const identity = await this.verifyGoogleCredential(credential);
+    const existing = await this.prisma.user.findUnique({
+      where: { email: identity.email },
+      select: {
+        id: true, email: true, role: true, status: true, deletedAt: true,
+        displayName: true, phone: true, emailVerifiedAt: true,
+      },
+    });
+    if (existing) {
+      if (existing.role !== role || existing.status !== AccountStatus.ACTIVE || existing.deletedAt) {
+        throw new UnauthorizedException('This Google email cannot sign in with the selected account type.');
+      }
+      if (!existing.emailVerifiedAt) {
+        await this.prisma.user.update({ where: { id: existing.id }, data: { emailVerifiedAt: identity.emailVerifiedAt } });
+      }
+      await this.audit(existing.id, 'auth.google_login', 'User', existing.id, request);
+      return this.startSession(existing, response, true);
+    }
+
+    if (role === UserRole.SHOP_OWNER) {
+      throw new ConflictException('Complete shop details to create your LastBite shop account.');
+    }
+
+    const user = await this.prisma.user.create({
+      data: {
+        email: identity.email,
+        passwordHash: await bcrypt.hash(randomBytes(48).toString('base64url'), 12),
+        role: UserRole.SHOPPER,
+        displayName: identity.name,
+        emailVerifiedAt: identity.emailVerifiedAt,
+        shopperProfile: { create: { city: 'Coimbatore', district: 'Coimbatore' } },
+      },
+      select: { id: true, email: true, role: true, displayName: true, phone: true },
+    });
+    await this.audit(user.id, 'auth.google_register', 'User', user.id, request);
+    return this.startSession(user, response, true);
+  }
+
+  async registerGoogleShop(
+    credential: string,
+    details: Pick<ShopRegistrationDto, 'shopName' | 'ownerName' | 'phone' | 'address' | 'city' | 'category'>,
+    request: Request,
+    response: Response,
+  ) {
+    const identity = await this.verifyGoogleCredential(credential);
+    const existing = await this.prisma.user.findUnique({
+      where: { email: identity.email },
+      select: { id: true, role: true, status: true, deletedAt: true },
+    });
+    if (existing) {
+      if (existing.role !== UserRole.SHOP_OWNER || existing.status !== AccountStatus.ACTIVE || existing.deletedAt) {
+        throw new ConflictException('This Google email already belongs to another LastBite account type.');
+      }
+      throw new ConflictException('A LastBite account already uses this Google email. Sign in instead.');
+    }
+
+    try {
+      const user = await this.prisma.user.create({
+        data: {
+          email: identity.email,
+          passwordHash: await bcrypt.hash(randomBytes(48).toString('base64url'), 12),
+          role: UserRole.SHOP_OWNER,
+          displayName: details.ownerName.trim() || identity.name,
+          phone: details.phone.trim(),
+          emailVerifiedAt: identity.emailVerifiedAt,
+          shop: {
+            create: {
+              name: details.shopName.trim(),
+              ownerName: details.ownerName.trim() || identity.name,
+              phone: details.phone.trim(),
+              address: details.address.trim(),
+              city: details.city.trim(),
+              district: details.city.trim(),
+              category: details.category.trim(),
+              verificationStatus: 'PENDING',
+              profile: { create: { foodCategories: [details.category.trim()] } },
+            },
+          },
+        },
+        select: { id: true, email: true, role: true, displayName: true, phone: true },
+      });
+      await this.audit(user.id, 'auth.google_register_shop', 'User', user.id, request);
+      return this.startSession(user, response, true);
+    } catch (error) {
+      if (this.isEmailConflict(error)) throw new ConflictException('A LastBite account already uses this Google email. Sign in instead.');
+      throw error;
+    }
+  }
+
+  private async verifyGoogleCredential(credential: string) {
+    const clientId = this.config.get<string>('GOOGLE_CLIENT_ID')?.trim();
+    if (!clientId) throw new UnauthorizedException('Google sign-in is not configured for LastBite.');
+    try {
+      const ticket = await new OAuth2Client(clientId).verifyIdToken({ idToken: credential, audience: clientId });
+      const payload = ticket.getPayload();
+      if (!payload?.email || payload.email_verified !== true || !payload.name) {
+        throw new UnauthorizedException('Google must provide a verified email address and profile name.');
+      }
+      return {
+        email: payload.email.trim().toLowerCase(),
+        name: payload.name.trim().slice(0, 120),
+        emailVerifiedAt: new Date(),
+      };
+    } catch (error) {
+      if (error instanceof UnauthorizedException) throw error;
+      throw new UnauthorizedException('Google sign-in could not verify this account. Please try again.');
+    }
   }
 
   async demoLogin(accountType: 'shopper' | 'shop', request: Request, response: Response) {
